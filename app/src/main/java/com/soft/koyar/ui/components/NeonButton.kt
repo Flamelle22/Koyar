@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
@@ -26,54 +27,65 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.soft.koyar.ui.theme.DarkGray
-import com.soft.koyar.ui.theme.MediumGray
-import com.soft.koyar.ui.theme.PureBlack
-import com.soft.koyar.ui.theme.PureWhite
 
 /**
- * Geometric, ultra-minimalist button with sharp lines and high-contrast monochrome style.
+ * Dark Smoked Frosted Glass Button with RoundedCornerShape(14.dp), 1px translucent white border,
+ * clean white text/icons, and subtle gradient fill.
  */
 @Composable
 fun NeonButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    borderColor: Color = PureWhite,
+    borderColor: Color? = null,
     textColor: Color? = null,
     icon: ImageVector? = null,
     isFilled: Boolean = false,
     enabled: Boolean = true,
-    cutCornerSize: Dp = 0.dp,
+    cutCornerSize: Dp = 0.dp, // Kept for API compatibility if called with cutCornerSize
     paddingValues: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    val shape = CutCornerShape(cutCornerSize)
+    val shape = RoundedCornerShape(14.dp)
 
-    val currentBgColor = when {
-        !enabled -> DarkGray
-        isPressed -> PureWhite
-        isFilled -> PureWhite
-        else -> PureBlack
+    val activeBorderColor = when {
+        borderColor != null -> borderColor
+        isFilled || isPressed -> Color(0xFFFFFFFF)
+        else -> Color(0x66FFFFFF)
     }
 
     val currentBorderColor = when {
-        !enabled -> MediumGray
-        else -> borderColor
+        !enabled -> Color(0x33FFFFFF)
+        else -> activeBorderColor
     }
 
     val contentColor = when {
-        !enabled -> MediumGray
+        !enabled -> Color(0x66FFFFFF)
         textColor != null -> textColor
-        isPressed || isFilled -> PureBlack
-        else -> PureWhite
+        else -> Color(0xFFFFFFFF)
+    }
+
+    val modernBg = when {
+        !enabled -> Color(0x440E0E14)
+        isPressed || isFilled -> Color(0xEE2A2A3C)
+        else -> null
+    }
+
+    val boxModifier = if (modernBg != null) {
+        modifier.background(modernBg, shape)
+    } else {
+        modifier.background(
+            brush = Brush.verticalGradient(
+                listOf(Color(0xEE161622), Color(0xBB0A0A10))
+            ),
+            shape = shape
+        )
     }
 
     Box(
-        modifier = modifier
-            .background(currentBgColor, shape)
+        modifier = boxModifier
             .border(1.dp, currentBorderColor, shape)
             .clickable(
                 enabled = enabled,

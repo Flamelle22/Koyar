@@ -32,9 +32,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Custom Canvas composable rendering an ultra-minimalist geometric bike schema.
- * Dynamically renders front light beam when [BikeState.isLightsOn] (`light:true`)
- * and rear brake stop light glow when [BikeState.isBrakeOn] (`break:true`).
+ * Custom Canvas composable rendering an ultra-minimalist modern geometric bike schema.
+ * Features clear frame geometry, handlebar, saddle, wheels with spokes.
+ * Dynamically emits bright white front beam when [BikeState.isLightsOn] (`light:true`)
+ * and glowing red/white stop light aura when [BikeState.isBrakeOn] (`break:true`).
  */
 @Composable
 fun IsometricBikePreview(
@@ -56,20 +57,20 @@ fun IsometricBikePreview(
             // 1. Draw Minimalist Grid Floor
             drawMinimalGrid(centerX, centerY)
 
-            // 2. Draw Front Headlight Beam (when light:true)
+            // 2. Draw Dynamic Front Headlight Beam (emitting bright white beam when light:true)
             if (bikeState.isLightsOn) {
                 drawFrontLightBeam(centerX, centerY)
             }
 
-            // 3. Draw Rear Brake Stop Light Glow (when break:true)
+            // 3. Draw Dynamic Rear Brake Stop Light (glowing red/white when break:true)
             if (bikeState.isBrakeOn) {
-                drawRearBrakeGlow(centerX, centerY)
+                drawRearBrakeStopLight(centerX, centerY)
             }
 
-            // 4. Draw Geometric Minimalist Bike Schema
-            drawGeometricBikeSchema(centerX, centerY, bikeState)
+            // 4. Draw Geometric Minimalist Bike Schema with Spokes
+            drawGeometricBikeSchema(centerX, centerY)
 
-            // 5. Draw Lock Ring Indicator
+            // 5. Draw Lock Shield Indicator
             drawLockIndicator(centerX, centerY, bikeState.isLocked)
         }
 
@@ -99,7 +100,7 @@ fun IsometricBikePreview(
 private fun DrawScope.drawMinimalGrid(centerX: Float, centerY: Float) {
     val gridRadius = 130f
     val step = 26f
-    val gridColor = Color.White.copy(alpha = 0.15f)
+    val gridColor = Color.White.copy(alpha = 0.12f)
 
     for (i in -4..4) {
         val offset = i * step
@@ -120,64 +121,74 @@ private fun DrawScope.drawMinimalGrid(centerX: Float, centerY: Float) {
 
 private fun DrawScope.drawFrontLightBeam(centerX: Float, centerY: Float) {
     val hlX = centerX + 55f
-    val hlY = centerY - 38f
+    val hlY = centerY - 42f
 
+    // Bright White Beam Polygon
     val beamPath = Path().apply {
         moveTo(hlX, hlY)
-        lineTo(hlX + 160f, hlY - 35f)
-        lineTo(hlX + 175f, hlY + 30f)
-        lineTo(hlX + 35f, hlY + 30f)
+        lineTo(hlX + 175f, hlY - 40f)
+        lineTo(hlX + 190f, hlY + 35f)
+        lineTo(hlX + 40f, hlY + 35f)
         close()
     }
 
     val beamBrush = Brush.linearGradient(
         colors = listOf(
-            Color.White.copy(alpha = 0.85f),
-            Color.White.copy(alpha = 0.2f),
+            Color.White.copy(alpha = 0.95f),
+            Color.White.copy(alpha = 0.35f),
             Color.Transparent
         ),
         start = Offset(hlX, hlY),
-        end = Offset(hlX + 175f, hlY)
+        end = Offset(hlX + 190f, hlY)
     )
 
     drawPath(path = beamPath, brush = beamBrush)
 
-    for (i in -2..2) {
+    // Concentric bright white focal rays
+    for (i in -3..3) {
         drawLine(
             color = Color.White.copy(alpha = 0.9f),
             start = Offset(hlX, hlY),
-            end = Offset(hlX + 160f, hlY + i * 14f),
+            end = Offset(hlX + 175f, hlY + i * 12f),
             strokeWidth = 1.5f
         )
     }
+
+    // Headlight Lens Core Glow
+    drawCircle(
+        color = Color.White,
+        radius = 6f,
+        center = Offset(hlX, hlY)
+    )
 }
 
-private fun DrawScope.drawRearBrakeGlow(centerX: Float, centerY: Float) {
-    val rearX = centerX - 55f
-    val rearY = centerY - 35f
+private fun DrawScope.drawRearBrakeStopLight(centerX: Float, centerY: Float) {
+    val rearX = centerX - 54f
+    val rearY = centerY - 38f
+    val stopRed = Color(0xFFFF2222)
 
-    // Concentric glowing stop light rings at rear
-    for (r in 1..4) {
+    // Concentric glowing stop light rings (Red & White core)
+    for (r in 1..5) {
         drawCircle(
-            color = Color.White.copy(alpha = 0.9f / r),
-            radius = r * 8f,
+            color = if (r == 1) Color.White else stopRed.copy(alpha = 0.9f / r),
+            radius = r * 7f,
             center = Offset(rearX, rearY),
-            style = Stroke(width = 2f)
+            style = Stroke(width = 2.5f)
         )
     }
 
-    // Expanding rear stop light beam lines
-    for (i in -2..2) {
+    // Dynamic expanding rear stop light beam rays
+    for (i in -3..3) {
         drawLine(
-            color = Color.White,
+            color = if (i == 0) Color.White else stopRed,
             start = Offset(rearX, rearY),
-            end = Offset(rearX - 50f, rearY + i * 10f),
+            end = Offset(rearX - 55f, rearY + i * 9f),
             strokeWidth = 2f
         )
     }
 }
 
-private fun DrawScope.drawGeometricBikeSchema(centerX: Float, centerY: Float, bikeState: BikeState) {
+private fun DrawScope.drawGeometricBikeSchema(centerX: Float, centerY: Float) {
     val rearWheel = Offset(centerX - 65f, centerY + 10f)
     val frontWheel = Offset(centerX + 65f, centerY - 15f)
     val bottomBracket = Offset(centerX - 10f, centerY + 5f)
@@ -186,24 +197,32 @@ private fun DrawScope.drawGeometricBikeSchema(centerX: Float, centerY: Float, bi
     val headTube = Offset(centerX + 40f, centerY - 40f)
     val handlebars = Offset(centerX + 42f, centerY - 58f)
 
-    // Wheels
-    drawOctagonWheel(rearWheel, radius = 28f)
-    drawOctagonWheel(frontWheel, radius = 28f)
+    // 1. Wheels with Spokes
+    drawWheelWithSpokes(rearWheel, radius = 30f)
+    drawWheelWithSpokes(frontWheel, radius = 30f)
 
-    // Frame tubes (monochrome white sharp lines)
+    // 2. Frame Tubes (Sharp geometric PureWhite lines)
     val framePath = Path().apply {
+        // Chain stay (rear hub to bottom bracket)
         moveTo(rearWheel.x, rearWheel.y)
         lineTo(bottomBracket.x, bottomBracket.y)
+        // Seat tube (bottom bracket to seat post node)
         lineTo(seatPost.x, seatPost.y)
+        // Seat stay (seat post node to rear hub)
         lineTo(rearWheel.x, rearWheel.y)
+        // Down tube (bottom bracket to head tube node)
         moveTo(bottomBracket.x, bottomBracket.y)
         lineTo(headTube.x, headTube.y)
+        // Top tube (seat post node to head tube node)
         moveTo(seatPost.x, seatPost.y)
         lineTo(headTube.x, headTube.y)
+        // Fork (head tube node to front wheel hub)
         moveTo(headTube.x, headTube.y)
         lineTo(frontWheel.x, frontWheel.y)
+        // Stem (head tube node to handlebars)
         moveTo(headTube.x, headTube.y)
         lineTo(handlebars.x, handlebars.y)
+        // Seat post tube (seat node to saddle)
         moveTo(seatPost.x, seatPost.y)
         lineTo(seatSaddle.x, seatSaddle.y)
     }
@@ -214,22 +233,31 @@ private fun DrawScope.drawGeometricBikeSchema(centerX: Float, centerY: Float, bi
         style = Stroke(width = 3f, cap = StrokeCap.Square, join = StrokeJoin.Miter)
     )
 
-    // Handlebar bar end line
+    // Handlebar bar & grips
     drawLine(
         color = PureWhite,
-        start = Offset(handlebars.x - 12f, handlebars.y + 4f),
-        end = Offset(handlebars.x + 12f, handlebars.y - 4f),
+        start = Offset(handlebars.x - 14f, handlebars.y + 4f),
+        end = Offset(handlebars.x + 14f, handlebars.y - 4f),
         strokeWidth = 3f
     )
 
-    // Saddle polygon
+    // Sleek Saddle Geometry
     val saddlePath = Path().apply {
-        moveTo(seatSaddle.x - 12f, seatSaddle.y + 2f)
-        lineTo(seatSaddle.x + 8f, seatSaddle.y - 4f)
-        lineTo(seatSaddle.x - 2f, seatSaddle.y - 6f)
+        moveTo(seatSaddle.x - 14f, seatSaddle.y + 2f)
+        lineTo(seatSaddle.x + 10f, seatSaddle.y - 4f)
+        lineTo(seatSaddle.x - 2f, seatSaddle.y - 7f)
         close()
     }
     drawPath(saddlePath, color = PureWhite)
+
+    // Crankset / Pedal Assembly
+    drawCircle(color = PureWhite, radius = 8f, center = bottomBracket, style = Stroke(width = 2f))
+    drawLine(
+        color = PureWhite,
+        start = Offset(bottomBracket.x - 6f, bottomBracket.y - 8f),
+        end = Offset(bottomBracket.x + 6f, bottomBracket.y + 8f),
+        strokeWidth = 2f
+    )
 
     // Joint Nodes
     val nodes = listOf(rearWheel, frontWheel, bottomBracket, seatPost, headTube, handlebars)
@@ -239,24 +267,41 @@ private fun DrawScope.drawGeometricBikeSchema(centerX: Float, centerY: Float, bi
     }
 }
 
-private fun DrawScope.drawOctagonWheel(center: Offset, radius: Float) {
-    val sides = 8
-    val path = Path()
-    for (i in 0 until sides) {
-        val angle = i * (2 * Math.PI / sides)
-        val x = center.x + radius * cos(angle).toFloat()
-        val y = center.y + (radius * 0.6f) * sin(angle).toFloat()
-        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-    }
-    path.close()
+private fun DrawScope.drawWheelWithSpokes(center: Offset, radius: Float) {
+    // Outer Rim
+    drawCircle(
+        color = PureWhite,
+        radius = radius,
+        center = center,
+        style = Stroke(width = 2.5f)
+    )
 
-    drawPath(path = path, color = PureWhite, style = Stroke(width = 2f))
-    drawCircle(color = PureWhite, radius = 3f, center = center)
+    // Inner Hub
+    drawCircle(
+        color = PureWhite,
+        radius = 4f,
+        center = center
+    )
+
+    // 8 Spokes Radiating from Hub to Rim
+    val numSpokes = 8
+    val spokeColor = Color.White.copy(alpha = 0.5f)
+    for (i in 0 until numSpokes) {
+        val angle = i * (2 * Math.PI / numSpokes)
+        val endX = center.x + radius * cos(angle).toFloat()
+        val endY = center.y + (radius * 0.6f) * sin(angle).toFloat()
+        drawLine(
+            color = spokeColor,
+            start = center,
+            end = Offset(endX, endY),
+            strokeWidth = 1f
+        )
+    }
 }
 
 private fun DrawScope.drawLockIndicator(centerX: Float, centerY: Float, isLocked: Boolean) {
     val shieldPath = Path()
-    val radius = 70f
+    val radius = 72f
     val sides = 6
     for (i in 0 until sides) {
         val angle = i * (2 * Math.PI / sides) - Math.PI / 2

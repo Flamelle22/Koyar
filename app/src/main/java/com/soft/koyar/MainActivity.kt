@@ -12,9 +12,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import com.soft.koyar.ui.navigation.AppNavigation
-import com.soft.koyar.ui.theme.KoyarTheme
 import com.soft.koyar.ui.viewmodel.MainViewModel
 
+/**
+ * Main Activity for Koyar App.
+ * Configured with android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+ * in AndroidManifest.xml to retain state and prevent Activity recreation during orientation transitions.
+ */
 class MainActivity : ComponentActivity() {
 
     companion object {
@@ -28,9 +32,9 @@ class MainActivity : ComponentActivity() {
     ) { permissions ->
         val allGranted = permissions.entries.all { it.value }
         if (allGranted) {
-            Log.d(TAG, "Toutes les permissions Bluetooth requises ont été accordées.")
+            Log.d(TAG, "Toutes les permissions Bluetooth et Localisation requises ont été accordées.")
         } else {
-            Log.w(TAG, "Certaines permissions Bluetooth n'ont pas été accordées par l'utilisateur.")
+            Log.w(TAG, "Certaines permissions Bluetooth/Localisation n'ont pas été accordées par l'utilisateur.")
         }
     }
 
@@ -41,9 +45,7 @@ class MainActivity : ComponentActivity() {
         checkAndRequestBluetoothPermissions()
 
         setContent {
-            KoyarTheme {
-                AppNavigation(viewModel = mainViewModel)
-            }
+            AppNavigation(viewModel = mainViewModel)
         }
     }
 
@@ -61,11 +63,21 @@ class MainActivity : ComponentActivity() {
             ) {
                 permissionsToRequest.add(Manifest.permission.BLUETOOTH_SCAN)
             }
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                permissionsToRequest.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
         } else {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
                 != PackageManager.PERMISSION_GRANTED
             ) {
                 permissionsToRequest.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                permissionsToRequest.add(Manifest.permission.ACCESS_COARSE_LOCATION)
             }
         }
 
@@ -74,4 +86,3 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-

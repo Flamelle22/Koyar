@@ -3,7 +3,7 @@ package com.soft.koyar.ui.navigation
 import kotlinx.serialization.Serializable
 
 /**
- * Screen routes for Navigation 3 architecture.
+ * Screen routes for Navigation architecture.
  */
 @Serializable
 sealed interface Screen {
@@ -11,8 +11,14 @@ sealed interface Screen {
     data object Home : Screen
 
     @Serializable
-    data object Settings : Screen
+    data object Studio : Screen
+
+    @Serializable
+    data object Personalization : Screen
 
     @Serializable
     data object Dashboard : Screen
+
+    @Serializable
+    data object Dev : Screen
 }

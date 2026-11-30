@@ -43,4 +43,17 @@ class DashboardTelemetryTest {
         assertFalse(state.isBrakeOn)
         assertFalse(state.isSirenOn)
     }
+
+    @Test
+    fun mapOrientation_lerpAngleDiff() {
+        // Test wrap-around across 0 / 360 degrees
+        val diff1 = com.soft.koyar.ui.dashboard.lerpAngleDiff(350f, 10f)
+        assertEquals(20f, diff1, 0.001f)
+
+        val diff2 = com.soft.koyar.ui.dashboard.lerpAngleDiff(10f, 350f)
+        assertEquals(-20f, diff2, 0.001f)
+
+        val diff3 = com.soft.koyar.ui.dashboard.lerpAngleDiff(90f, 180f)
+        assertEquals(90f, diff3, 0.001f)
+    }
 }

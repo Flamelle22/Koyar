@@ -11,8 +11,12 @@ data class BikeState(
     val isBrakeOn: Boolean = false,
     val isSirenOn: Boolean = false,
     val lastAlarm: String = "None",
+    val alarmType: String = "None",
+    val turnSignal: String = "off", // "l", "r", or "off"
     val colorHex: String = "FFFFFF",
     val brightness: Int = 255,
     val rawState: String = "locked",
+    val rssi: Int = -68,
+    val isEmergencyTriggered: Boolean = false,
     val lastUpdated: Long = System.currentTimeMillis()
 )

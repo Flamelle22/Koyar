@@ -3,8 +3,16 @@ package com.soft.koyar.data.bluetooth
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager as SystemBluetoothManager
-import android.bluetooth.BluetoothSocket
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -14,32 +22,58 @@ import com.soft.koyar.data.model.BikeState
 import com.soft.koyar.data.model.BluetoothDeviceInfo
 import com.soft.koyar.data.model.ConnectionState
 import com.soft.koyar.data.model.LogMessage
+import com.soft.koyar.widget.BikeAppWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.IOException
-import java.io.InputStreamReader
-import java.io.OutputStream
 import java.util.Locale
 import java.util.UUID
 
 /**
- * Manages Bluetooth Serial Port Profile (SPP / RFCOMM) connection to the ESP32 Bike Controller.
+ * Manages Bluetooth Low Energy (BLE / BluetoothGatt) connection to the ESP32 Bike Controller.
  * Handles continuous line-delimited serial packet parsing (RX) and sending commands with newline delimiter (TX).
  */
-class BluetoothManager(private val context: Context) {
+class BluetoothManager(context: Context) {
+
+    private val appContext: Context = context.applicationContext
 
     companion object {
         private const val TAG = "BluetoothManager"
-        // Standard SPP (Serial Port Profile) UUID
-        val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+
+        @Volatile
+        private var INSTANCE: BluetoothManager? = null
+
+        fun getInstance(context: Context): BluetoothManager {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: BluetoothManager(context.applicationContext).also { INSTANCE = it }
+            }
+        }
+
+        // ESP32 BLE GATT UUIDs
+        val SERVICE_UUID_ESP32: UUID = UUID.fromString("4fafc201-1fb5-459e-8fcc-c5c9c331914b")
+        val CHAR_UUID_ESP32: UUID = UUID.fromString("beb5483e-36e1-4688-b7f5-ea07361b26ae")
+        val CHAR_UUID_ESP32_ALT: UUID = try {
+            UUID.fromString("beb5483e-36e1-4688-b7f5-ea07361b26aae")
+        } catch (_: Exception) {
+            UUID.fromString("beb5483e-36e1-4688-b7f5-ea07361b26ae")
+        }
+
+        // Nordic UART Service Fallback
+        val NORDIC_UART_SERVICE_UUID: UUID = UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
+        val NORDIC_UART_RX_CHAR_UUID: UUID = UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e")
+        val NORDIC_UART_TX_CHAR_UUID: UUID = UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e")
+
+        // Client Characteristic Configuration Descriptor (CCCD)
+        val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+
         private const val MAX_LOG_ENTRIES = 500
 
         /**
@@ -60,7 +94,7 @@ class BluetoothManager(private val context: Context) {
     }
 
     private val bluetoothAdapter: BluetoothAdapter? by lazy {
-        val systemManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? SystemBluetoothManager
+        val systemManager = appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? SystemBluetoothManager
         systemManager?.adapter ?: BluetoothAdapter.getDefaultAdapter()
     }
 
@@ -74,10 +108,42 @@ class BluetoothManager(private val context: Context) {
     val logMessages: StateFlow<List<LogMessage>> = _logMessages.asStateFlow()
     val logs: StateFlow<List<LogMessage>> = _logMessages.asStateFlow()
 
-    private var socket: BluetoothSocket? = null
-    private var outputStream: OutputStream? = null
-    private var connectionScope = CoroutineScope(Dispatchers.IO + Job())
-    private var readJob: Job? = null
+    private val _discoveredDevices = MutableStateFlow<List<BluetoothDeviceInfo>>(emptyList())
+    val discoveredDevices: StateFlow<List<BluetoothDeviceInfo>> = _discoveredDevices.asStateFlow()
+
+    private val _isScanning = MutableStateFlow(false)
+    val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
+
+    private var scanCallback: ScanCallback? = null
+
+    private var bluetoothGatt: BluetoothGatt? = null
+    private var writeCharacteristic: BluetoothGattCharacteristic? = null
+    private var notifyCharacteristic: BluetoothGattCharacteristic? = null
+
+    private var currentTargetMac: String? = null
+    private var currentDeviceName: String? = null
+
+    private val rxBuffer = StringBuilder()
+    private val bufferLock = Any()
+    private val connectionScope = CoroutineScope(Dispatchers.IO + Job())
+    private var scanTimeoutJob: Job? = null
+
+    @Volatile
+    private var lastAudioFrameTimeMs: Long = 0L
+
+    init {
+        connectionScope.launch {
+            combine(_connectionState, _bikeState) { conn, bike ->
+                conn to bike
+            }.collect { (conn, bike) ->
+                try {
+                    BikeAppWidgetProvider.updateAllWidgets(appContext, conn, bike)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Erreur mise à jour widget: ${e.message}")
+                }
+            }
+        }
+    }
 
     /**
      * Checks if runtime Bluetooth permissions are granted depending on Android SDK version.
@@ -85,16 +151,21 @@ class BluetoothManager(private val context: Context) {
     fun hasBluetoothPermissions(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val connectGranted = ContextCompat.checkSelfPermission(
-                context,
+                appContext,
                 Manifest.permission.BLUETOOTH_CONNECT
             ) == PackageManager.PERMISSION_GRANTED
             val scanGranted = ContextCompat.checkSelfPermission(
-                context,
+                appContext,
                 Manifest.permission.BLUETOOTH_SCAN
             ) == PackageManager.PERMISSION_GRANTED
             return connectGranted && scanGranted
+        } else {
+            val locationGranted = ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            return locationGranted
         }
-        return true
     }
 
     /**
@@ -125,7 +196,297 @@ class BluetoothManager(private val context: Context) {
     }
 
     /**
-     * Asynchronously connects to the target ESP32 Bluetooth device by MAC Address.
+     * Starts BLE scanning for active broadcasting devices.
+     */
+    fun startBleScan(scanDurationMs: Long = 10000L) {
+        if (!hasBluetoothPermissions()) {
+            addLog("Permission de scan Bluetooth manquante", isIncoming = false)
+            return
+        }
+        val adapter = bluetoothAdapter
+        if (adapter == null || !adapter.isEnabled) {
+            addLog("Bluetooth non disponible ou désactivé", isIncoming = false)
+            return
+        }
+        val scanner = adapter.bluetoothLeScanner
+        if (scanner == null) {
+            addLog("Scanner BLE non disponible sur cet appareil", isIncoming = false)
+            return
+        }
+
+        stopBleScan()
+        _discoveredDevices.value = emptyList()
+        _isScanning.value = true
+        addLog("Démarrage du scan BLE...", isIncoming = false)
+
+        val callback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult?) {
+                result?.device?.let { addDiscoveredDevice(it) }
+            }
+
+            override fun onBatchScanResults(results: MutableList<ScanResult>?) {
+                results?.forEach { result ->
+                    result.device?.let { addDiscoveredDevice(it) }
+                }
+            }
+
+            override fun onScanFailed(errorCode: Int) {
+                Log.e(TAG, "Échec du scan BLE: errorCode=$errorCode")
+                addLog("Échec du scan BLE: code=$errorCode", isIncoming = false)
+                _isScanning.value = false
+            }
+        }
+        scanCallback = callback
+
+        try {
+            val settings = ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .build()
+            scanner.startScan(null, settings, callback)
+        } catch (e: SecurityException) {
+            Log.e(TAG, "SecurityException pendant startScan: ${e.message}")
+            addLog("Erreur permission scan BLE: ${e.localizedMessage}", isIncoming = false)
+            _isScanning.value = false
+            return
+        } catch (e: Exception) {
+            Log.e(TAG, "Erreur pendant startScan: ${e.message}")
+            addLog("Erreur scan BLE: ${e.localizedMessage}", isIncoming = false)
+            _isScanning.value = false
+            return
+        }
+
+        scanTimeoutJob?.cancel()
+        scanTimeoutJob = connectionScope.launch {
+            delay(scanDurationMs)
+            if (_isScanning.value) {
+                stopBleScan()
+            }
+        }
+    }
+
+    /**
+     * Stops active BLE scan.
+     */
+    fun stopBleScan() {
+        scanTimeoutJob?.cancel()
+        scanTimeoutJob = null
+
+        if (!_isScanning.value) return
+        val callback = scanCallback
+        try {
+            if (callback != null) {
+                bluetoothAdapter?.bluetoothLeScanner?.stopScan(callback)
+            }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "SecurityException pendant stopScan: ${e.message}")
+        } catch (e: Exception) {
+            Log.w(TAG, "Erreur pendant stopScan: ${e.message}")
+        } finally {
+            scanCallback = null
+            _isScanning.value = false
+            addLog("Scan BLE arrêté", isIncoming = false)
+        }
+    }
+
+    private fun addDiscoveredDevice(device: BluetoothDevice) {
+        val devAddress = normalizeMacAddress(device.address)
+        if (devAddress.isEmpty()) return
+
+        val devName = try {
+            device.name?.ifBlank { null } ?: "Appareil BLE inconnu"
+        } catch (e: SecurityException) {
+            "Appareil BLE inconnu"
+        }
+
+        _discoveredDevices.update { current ->
+            val index = current.indexOfFirst { it.address.equals(devAddress, ignoreCase = true) }
+            val newDevice = BluetoothDeviceInfo(name = devName, address = devAddress)
+            if (index >= 0) {
+                val updated = current.toMutableList()
+                if (devName != "Appareil BLE inconnu" && current[index].name == "Appareil BLE inconnu") {
+                    updated[index] = newDevice
+                }
+                updated
+            } else {
+                current + newDevice
+            }
+        }
+    }
+
+    private val gattCallback = object : BluetoothGattCallback() {
+        override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            Log.d(TAG, "onConnectionStateChange: status=$status, newState=$newState")
+            if (newState == BluetoothProfile.STATE_CONNECTED) {
+                _connectionState.value = ConnectionState.Connecting
+                addLog("Connecté au serveur GATT. Demande MTU 512 et recherche de services...", isIncoming = false)
+                try {
+                    gatt.requestMtu(512)
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "SecurityException requestMtu: ${e.message}")
+                }
+                try {
+                    gatt.discoverServices()
+                } catch (e: SecurityException) {
+                    Log.e(TAG, "SecurityException discoverServices: ${e.message}")
+                }
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                val mac = currentTargetMac ?: "inconnue"
+                _connectionState.value = ConnectionState.Disconnected
+                addLog("Déconnecté du serveur GATT $mac (status=$status)", isIncoming = false)
+                closeGatt()
+            }
+        }
+
+        override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
+            Log.d(TAG, "onMtuChanged: mtu=$mtu, status=$status")
+            addLog("MTU négocié: $mtu bytes (status=$status)", isIncoming = false)
+        }
+
+        override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                val errorMsg = "Échec découverte services (status=$status)"
+                addLog(errorMsg, isIncoming = false)
+                _connectionState.value = ConnectionState.Error(errorMsg)
+                return
+            }
+
+            addLog("Services GATT découverts avec succès. Recherche de service compatible...", isIncoming = false)
+
+            val service = gatt.getService(SERVICE_UUID_ESP32)
+                ?: gatt.getService(NORDIC_UART_SERVICE_UUID)
+                ?: gatt.services.firstOrNull { s -> s.characteristics.isNotEmpty() }
+
+            if (service == null) {
+                val errorMsg = "Aucun service GATT compatible trouvé"
+                addLog(errorMsg, isIncoming = false)
+                _connectionState.value = ConnectionState.Error(errorMsg)
+                return
+            }
+
+            addLog("Service GATT sélectionné: ${service.uuid}", isIncoming = false)
+
+            var charWrite = service.getCharacteristic(CHAR_UUID_ESP32)
+                ?: service.getCharacteristic(CHAR_UUID_ESP32_ALT)
+            var charNotify = charWrite
+
+            if (charWrite == null && service.uuid == NORDIC_UART_SERVICE_UUID) {
+                charWrite = service.getCharacteristic(NORDIC_UART_RX_CHAR_UUID)
+                charNotify = service.getCharacteristic(NORDIC_UART_TX_CHAR_UUID)
+            }
+
+            if (charWrite == null) {
+                charNotify = service.characteristics.find {
+                    (it.properties and (BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_INDICATE)) != 0
+                }
+                charWrite = service.characteristics.find {
+                    (it.properties and (BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) != 0
+                } ?: charNotify
+                if (charNotify == null) {
+                    charNotify = charWrite ?: service.characteristics.firstOrNull()
+                }
+            }
+
+            if (charWrite == null && charNotify == null) {
+                val errorMsg = "Aucune caractéristique valide trouvée dans le service ${service.uuid}"
+                addLog(errorMsg, isIncoming = false)
+                _connectionState.value = ConnectionState.Error(errorMsg)
+                return
+            }
+
+            writeCharacteristic = charWrite
+            notifyCharacteristic = charNotify
+
+            addLog("Caractéristique Écriture: ${charWrite?.uuid}", isIncoming = false)
+            addLog("Caractéristique Notification: ${charNotify?.uuid}", isIncoming = false)
+
+            val targetNotify = charNotify
+            if (targetNotify != null &&
+                (targetNotify.properties and (BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_INDICATE)) != 0
+            ) {
+                try {
+                    val notifSet = gatt.setCharacteristicNotification(targetNotify, true)
+                    addLog("setCharacteristicNotification retourné: $notifSet", isIncoming = false)
+
+                    val descriptor = targetNotify.getDescriptor(CCCD_UUID)
+                    if (descriptor != null) {
+                        val enableValue = if ((targetNotify.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0) {
+                            BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                        } else {
+                            BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                        }
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val writeDescRes = gatt.writeDescriptor(descriptor, enableValue)
+                            addLog("writeDescriptor (API 33+) retourné: $writeDescRes", isIncoming = false)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            descriptor.value = enableValue
+                            @Suppress("DEPRECATION")
+                            val writeDescRes = gatt.writeDescriptor(descriptor)
+                            addLog("writeDescriptor legacy retourné: $writeDescRes", isIncoming = false)
+                        }
+                    } else {
+                        addLog("Warning: Descripteur CCCD (00002902...) non trouvé pour la notification", isIncoming = false)
+                    }
+                } catch (e: SecurityException) {
+                    Log.e(TAG, "SecurityException activation notification: ${e.message}")
+                    addLog("Erreur permission activation notification: ${e.localizedMessage}", isIncoming = false)
+                }
+            }
+
+            val mac = currentTargetMac ?: "Inconnu"
+            val devName = currentDeviceName ?: try { gatt.device.name ?: "ESP32-Bike" } catch (e: SecurityException) { "ESP32-Bike" }
+            _connectionState.value = ConnectionState.Connected(devName, mac)
+            addLog("GATT connecté avec succès à $devName ($mac)", isIncoming = false)
+        }
+
+        // Modern API 33+
+        override fun onCharacteristicChanged(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            value: ByteArray
+        ) {
+            handleIncomingBytes(value)
+        }
+
+        // Legacy API <33
+        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+        override fun onCharacteristicChanged(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic
+        ) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                val value = characteristic.value ?: return
+                handleIncomingBytes(value)
+            }
+        }
+    }
+
+    private fun handleIncomingBytes(bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        val text = String(bytes, Charsets.UTF_8)
+        val linesToProcess = mutableListOf<String>()
+
+        synchronized(bufferLock) {
+            rxBuffer.append(text)
+            var newlineIndex = rxBuffer.indexOf("\n")
+            while (newlineIndex != -1) {
+                val line = rxBuffer.substring(0, newlineIndex).replace("\r", "").trim()
+                if (line.isNotEmpty()) {
+                    linesToProcess.add(line)
+                }
+                rxBuffer.delete(0, newlineIndex + 1)
+                newlineIndex = rxBuffer.indexOf("\n")
+            }
+        }
+
+        for (line in linesToProcess) {
+            processIncomingPacket(line)
+        }
+    }
+
+    /**
+     * Asynchronously connects to the target ESP32 Bluetooth BLE device by MAC Address.
      */
     suspend fun connect(macAddress: String) = withContext(Dispatchers.IO) {
         val cleanedMac = normalizeMacAddress(macAddress)
@@ -159,151 +520,53 @@ class BluetoothManager(private val context: Context) {
             return@withContext
         }
 
-        // Close existing connection first
+        stopBleScan()
         disconnectInternal()
 
         _connectionState.value = ConnectionState.Connecting
-        addLog("Connexion vers $cleanedMac...", isIncoming = false)
+        currentTargetMac = cleanedMac
+        addLog("Connexion BLE GATT vers $cleanedMac...", isIncoming = false)
 
         try {
-            // Cancel discovery before connecting
-            addLog("Annulation du scan/discovery avant la connexion...", isIncoming = false)
             try {
                 adapter.cancelDiscovery()
             } catch (e: SecurityException) {
-                addLog("Warning: permissions scan limitées pour cancelDiscovery: ${e.message}", isIncoming = false)
+                addLog("Warning: cancelDiscovery security exception: ${e.message}", isIncoming = false)
             } catch (e: Exception) {
                 addLog("Warning: cancelDiscovery failed: ${e.message}", isIncoming = false)
             }
 
-            // Check bonded / paired devices case-insensitively
-            addLog("Recherche de $cleanedMac dans les appareils appairés (bondedDevices)...", isIncoming = false)
             val bondedDevices: Set<BluetoothDevice>? = try {
                 adapter.bondedDevices
             } catch (e: SecurityException) {
-                addLog("Warning: accès aux appareils appairés limité: ${e.message}", isIncoming = false)
+                addLog("Warning: bondedDevices security exception: ${e.message}", isIncoming = false)
                 null
             }
 
             val bondedDevice = bondedDevices?.find { it.address.equals(cleanedMac, ignoreCase = true) }
             val targetDevice: BluetoothDevice = if (bondedDevice != null) {
                 val devName = try { bondedDevice.name ?: "ESP32" } catch (e: SecurityException) { "ESP32" }
-                addLog("Appareil appairé trouvé: $devName ($cleanedMac). Utilisation directe de l'instance d'appareil appairé.", isIncoming = false)
+                addLog("Appareil appairé trouvé: $devName ($cleanedMac).", isIncoming = false)
                 bondedDevice
             } else {
-                addLog("Appareil $cleanedMac non trouvé dans la liste d'appairage. Récupération via getRemoteDevice...", isIncoming = false)
+                addLog("Récupération via getRemoteDevice($cleanedMac)...", isIncoming = false)
                 adapter.getRemoteDevice(cleanedMac)
             }
 
-            var currentSocket: BluetoothSocket? = null
-            var isConnected = false
-
-            // Multi-level Connection Sequence
-            // Stage A: Attempt targetDevice.createRfcommSocketToServiceRecord(SPP_UUID) (Standard SPP UUID)
-            if (!isConnected) {
-                val stage = "Stage A (Standard SPP UUID 00001101-0000-1000-8000-00805F9B34FB)"
-                addLog("Tentative $stage...", isIncoming = false)
-                try {
-                    val s = targetDevice.createRfcommSocketToServiceRecord(SPP_UUID)
-                    currentSocket = s
-                    s.connect()
-                    isConnected = true
-                    addLog("Connexion réussie via $stage!", isIncoming = false)
-                } catch (e: Throwable) {
-                    val msg = e.message ?: e.toString()
-                    addLog("Échec $stage: $msg", isIncoming = false)
-                    try { currentSocket?.close() } catch (_: Exception) {}
-                    currentSocket = null
-                }
-            }
-
-            // Stage B: Attempt targetDevice.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
-            if (!isConnected) {
-                val stage = "Stage B (Insecure SPP UUID)"
-                addLog("Tentative $stage...", isIncoming = false)
-                try {
-                    val s = targetDevice.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
-                    currentSocket = s
-                    s.connect()
-                    isConnected = true
-                    addLog("Connexion réussie via $stage!", isIncoming = false)
-                } catch (e: Throwable) {
-                    val msg = e.message ?: e.toString()
-                    addLog("Échec $stage: $msg", isIncoming = false)
-                    try { currentSocket?.close() } catch (_: Exception) {}
-                    currentSocket = null
-                }
-            }
-
-            // Stage C: Attempt reflection channel 1 createRfcommSocketToServiceRecord / createRfcommSocket
-            if (!isConnected) {
-                val stage = "Stage C (Reflection Channel 1)"
-                addLog("Tentative $stage...", isIncoming = false)
-                try {
-                    val s = createReflectionSocket(targetDevice, channel = 1, insecure = false)
-                    currentSocket = s
-                    s.connect()
-                    isConnected = true
-                    addLog("Connexion réussie via $stage!", isIncoming = false)
-                } catch (e: Throwable) {
-                    val msg = e.message ?: e.toString()
-                    addLog("Échec $stage: $msg", isIncoming = false)
-                    try { currentSocket?.close() } catch (_: Exception) {}
-                    currentSocket = null
-                }
-            }
-
-            // Stage D: Attempt channel 2 or reflection insecure
-            if (!isConnected) {
-                val stage = "Stage D1 (Reflection Channel 2)"
-                addLog("Tentative $stage...", isIncoming = false)
-                try {
-                    val s = createReflectionSocket(targetDevice, channel = 2, insecure = false)
-                    currentSocket = s
-                    s.connect()
-                    isConnected = true
-                    addLog("Connexion réussie via $stage!", isIncoming = false)
-                } catch (e: Throwable) {
-                    val msg = e.message ?: e.toString()
-                    addLog("Échec $stage: $msg", isIncoming = false)
-                    try { currentSocket?.close() } catch (_: Exception) {}
-                    currentSocket = null
-                }
-            }
-
-            if (!isConnected) {
-                val stage = "Stage D2 (Reflection Insecure Channel 1)"
-                addLog("Tentative $stage...", isIncoming = false)
-                try {
-                    val s = createReflectionSocket(targetDevice, channel = 1, insecure = true)
-                    currentSocket = s
-                    s.connect()
-                    isConnected = true
-                    addLog("Connexion réussie via $stage!", isIncoming = false)
-                } catch (e: Throwable) {
-                    val msg = e.message ?: e.toString()
-                    addLog("Échec $stage: $msg", isIncoming = false)
-                    try { currentSocket?.close() } catch (_: Exception) {}
-                    currentSocket = null
-                }
-            }
-
-            val activeSocket = currentSocket
-                ?: throw IOException("Toutes les étapes de connexion (Stage A-D) ont échoué vers $cleanedMac")
-
-            socket = activeSocket
-            outputStream = activeSocket.outputStream
-
-            val deviceName = try {
+            currentDeviceName = try {
                 targetDevice.name ?: "ESP32-Bike"
             } catch (e: SecurityException) {
                 "ESP32-Bike"
             }
 
-            _connectionState.value = ConnectionState.Connected(deviceName, cleanedMac)
-            addLog("Socket connecté avec succès à $deviceName ($cleanedMac)", isIncoming = false)
-
-            startListening(activeSocket)
+            addLog("Établissement connexion GATT (connectGatt TRANSPORT_LE)...", isIncoming = false)
+            val gatt = targetDevice.connectGatt(
+                appContext,
+                false,
+                gattCallback,
+                BluetoothDevice.TRANSPORT_LE
+            )
+            bluetoothGatt = gatt
 
         } catch (e: SecurityException) {
             val errorMsg = "Permission Bluetooth manquante: ${e.localizedMessage}"
@@ -311,87 +574,50 @@ class BluetoothManager(private val context: Context) {
             _connectionState.value = ConnectionState.Error(errorMsg)
             addLog(errorMsg, isIncoming = false)
             disconnectInternal()
-        } catch (e: IOException) {
-            val errorMsg = "Erreur de connexion Bluetooth (I/O): ${e.localizedMessage}"
-            Log.e(TAG, errorMsg, e)
-            _connectionState.value = ConnectionState.Error(errorMsg)
-            addLog(errorMsg, isIncoming = false)
-            disconnectInternal()
-        } catch (e: IllegalArgumentException) {
-            val errorMsg = "Argument Bluetooth invalide: ${e.localizedMessage}"
-            Log.e(TAG, errorMsg, e)
-            _connectionState.value = ConnectionState.Error(errorMsg)
-            addLog(errorMsg, isIncoming = false)
-            disconnectInternal()
         } catch (e: Exception) {
-            val errorMsg = "Erreur inattendue de connexion: ${e.localizedMessage}"
+            val errorMsg = "Erreur de connexion BLE GATT: ${e.localizedMessage}"
             Log.e(TAG, errorMsg, e)
             _connectionState.value = ConnectionState.Error(errorMsg)
             addLog(errorMsg, isIncoming = false)
             disconnectInternal()
-        }
-    }
-
-    private fun createReflectionSocket(device: BluetoothDevice, channel: Int, insecure: Boolean): BluetoothSocket {
-        val methodName = if (insecure) "createInsecureRfcommSocket" else "createRfcommSocket"
-        return try {
-            val method = device.javaClass.getMethod("createRfcommSocketToServiceRecord", Int::class.javaPrimitiveType)
-            method.invoke(device, channel) as BluetoothSocket
-        } catch (e: NoSuchMethodException) {
-            val method = device.javaClass.getMethod(methodName, Int::class.javaPrimitiveType)
-            method.invoke(device, channel) as BluetoothSocket
-        }
-    }
-
-    /**
-     * Continuous loop reading line-delimited serial text packets from the Bluetooth input stream.
-     */
-    private fun startListening(activeSocket: BluetoothSocket) {
-        readJob?.cancel()
-        readJob = connectionScope.launch(Dispatchers.IO) {
-            try {
-                val reader = BufferedReader(InputStreamReader(activeSocket.inputStream, Charsets.UTF_8))
-                while (activeSocket.isConnected) {
-                    val line = reader.readLine() ?: break
-                    if (line.isNotBlank()) {
-                        processIncomingPacket(line.trim())
-                    }
-                }
-            } catch (e: IOException) {
-                Log.i(TAG, "Socket fermé ou déconnecté: ${e.message}")
-            } catch (e: Exception) {
-                Log.e(TAG, "Erreur dans la boucle de lecture", e)
-            } finally {
-                if (_connectionState.value is ConnectionState.Connected) {
-                    _connectionState.value = ConnectionState.Disconnected
-                    addLog("Connexion Bluetooth fermée", isIncoming = false)
-                }
-            }
         }
     }
 
     /**
      * Parses incoming Bluetooth key-value string lines and updates [BikeState].
-     * Key formats:
-     * - `speed:value` -> update speed display
-     * - `distance:value` -> update distance display
-     * - `lock:true` / `lock:false` -> sync lock state
-     * - `break:true` / `break:false` -> sync brake light status
-     * - `light:true` / `light:false` -> sync light state visual
-     * - `lastalarme:value` -> update Last Alarm display
-     * - `siren:true` / `siren:false` -> sync siren state
-     * - `color:HEX` -> sync color hex
-     * - `brightness:VAL` -> sync brightness
+     * Handles speed:<val>, distance:<val>, lock:true/false, break:true/false, light:true/false,
+     * lastalarme:<val>, typealarme:<val>, bl:l, bl:r, bl:false.
      */
     fun processIncomingPacket(packet: String) {
-        addLog(packet, isIncoming = true)
+        val trimmed = packet.trim()
+        if (trimmed.isEmpty()) return
 
-        val colonIndex = packet.indexOf(':')
+        addLog(trimmed, isIncoming = true)
+
+        val lowerLine = trimmed.lowercase(Locale.ROOT)
+        if (lowerLine == "emergencycall" || lowerLine == "emergency") {
+            _bikeState.update { it.copy(isEmergencyTriggered = true, lastUpdated = System.currentTimeMillis()) }
+            return
+        }
+        if (lowerLine == "bl:l" || lowerLine == "bl:left") {
+            _bikeState.update { it.copy(turnSignal = "l", lastUpdated = System.currentTimeMillis()) }
+            return
+        }
+        if (lowerLine == "bl:r" || lowerLine == "bl:right") {
+            _bikeState.update { it.copy(turnSignal = "r", lastUpdated = System.currentTimeMillis()) }
+            return
+        }
+        if (lowerLine == "bl:false" || lowerLine == "bl:off" || lowerLine == "bl:none") {
+            _bikeState.update { it.copy(turnSignal = "off", lastUpdated = System.currentTimeMillis()) }
+            return
+        }
+
+        val colonIndex = trimmed.indexOf(':')
         if (colonIndex == -1) return
 
-        val key = packet.substring(0, colonIndex).trim().lowercase()
-        val value = packet.substring(colonIndex + 1).trim()
-        val valueLower = value.lowercase()
+        val key = trimmed.substring(0, colonIndex).trim().lowercase(Locale.ROOT)
+        val value = trimmed.substring(colonIndex + 1).trim()
+        val valueLower = value.lowercase(Locale.ROOT)
 
         _bikeState.update { currentState ->
             when (key) {
@@ -417,6 +643,17 @@ class BluetoothManager(private val context: Context) {
                 }
                 "lastalarme", "lastalarm", "alarm" -> {
                     currentState.copy(lastAlarm = value, lastUpdated = System.currentTimeMillis())
+                }
+                "typealarme", "typealarm", "alarmtype" -> {
+                    currentState.copy(alarmType = value, lastUpdated = System.currentTimeMillis())
+                }
+                "bl" -> {
+                    val sig = when (valueLower) {
+                        "l", "left" -> "l"
+                        "r", "right" -> "r"
+                        else -> "off"
+                    }
+                    currentState.copy(turnSignal = sig, lastUpdated = System.currentTimeMillis())
                 }
                 "siren" -> {
                     val isSiren = valueLower == "true" || valueLower == "1" || valueLower == "on"
@@ -446,86 +683,139 @@ class BluetoothManager(private val context: Context) {
     }
 
     /**
-     * Sends a raw string command over Bluetooth SPP, ensuring it ends with newline `\n`.
+     * Sends a raw string command over Bluetooth BLE GATT.
+     * Ensures [rawCommand.trim() + "\n"] is sent with no double newlines or unformatted text.
      */
-    suspend fun sendCommand(command: String): Boolean = withContext(Dispatchers.IO) {
-        val out = outputStream
-        if (_connectionState.value !is ConnectionState.Connected || out == null) {
-            addLog("Échec de l'envoi '$command': non connecté", isIncoming = false)
+    suspend fun sendCommand(rawCommand: String): Boolean = withContext(Dispatchers.IO) {
+        val trimmed = rawCommand.trim()
+        if (trimmed.isEmpty()) return@withContext false
+
+        val gatt = bluetoothGatt
+        val char = writeCharacteristic
+        if (_connectionState.value !is ConnectionState.Connected || gatt == null || char == null) {
+            addLog("Échec de l'envoi '$trimmed': non connecté", isIncoming = false)
             return@withContext false
         }
 
         try {
-            val formatted = if (command.endsWith("\n")) command else "$command\n"
-            out.write(formatted.toByteArray(Charsets.UTF_8))
-            out.flush()
-            addLog(command.trim(), isIncoming = false)
-            true
-        } catch (e: IOException) {
-            Log.e(TAG, "Erreur lors de l'envoi de la commande '$command'", e)
+            val formatted = "$trimmed\n"
+            val dataBytes = formatted.toByteArray(Charsets.UTF_8)
+
+            val writeType = if ((char.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
+                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            } else {
+                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            }
+
+            val success = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val res = gatt.writeCharacteristic(char, dataBytes, writeType)
+                res == BluetoothStatusCodes.SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                char.value = dataBytes
+                @Suppress("DEPRECATION")
+                char.writeType = writeType
+                @Suppress("DEPRECATION")
+                gatt.writeCharacteristic(char)
+            }
+
+            if (success) {
+                addLog(trimmed, isIncoming = false)
+                true
+            } else {
+                addLog("Échec de l'envoi de la commande '$trimmed'", isIncoming = false)
+                false
+            }
+        } catch (e: SecurityException) {
+            Log.e(TAG, "Permission manquante pour l'envoi: ${e.message}", e)
+            addLog("Erreur permission envoi: ${e.localizedMessage}", isIncoming = false)
+            false
+        } catch (e: Exception) {
+            Log.e(TAG, "Erreur lors de l'envoi de la commande '$trimmed'", e)
             addLog("Erreur envoi: ${e.localizedMessage}", isIncoming = false)
-            disconnectInternal()
             false
         }
     }
 
-    suspend fun sendLock(): Boolean = sendCommand("CMD:LOCK")
-    suspend fun sendUnlock(): Boolean = sendCommand("CMD:UNLOCK")
-    suspend fun sendLightOn(): Boolean = sendCommand("CMD:LIGHT_ON")
-    suspend fun sendLightOff(): Boolean = sendCommand("CMD:LIGHT_OFF")
-    suspend fun sendSirenOn(): Boolean = sendCommand("CMD:SIREN_ON")
-    suspend fun sendSirenOff(): Boolean = sendCommand("CMD:SIREN_OFF")
-    suspend fun sendColor(hex: String): Boolean = sendCommand("color:$hex")
-    suspend fun sendBrightness(value: Int): Boolean = sendCommand("brightness:$value")
-
-    // Dashboard lighting controls
-    suspend fun sendLightLow(): Boolean = sendCommand("CMD:LIGHT_LOW")
-    suspend fun sendLightHigh(): Boolean = sendCommand("CMD:LIGHT_HIGH")
-    suspend fun sendLightInhibit(): Boolean = sendCommand("CMD:LIGHT_INHIBIT")
-
-    // Dashboard turn signal controls
-    suspend fun sendSignalLeft(): Boolean = sendCommand("CMD:SIGNAL_LEFT")
-    suspend fun sendSignalStop(): Boolean = sendCommand("CMD:SIGNAL_STOP")
-    suspend fun sendSignalRight(): Boolean = sendCommand("CMD:SIGNAL_RIGHT")
-
     /**
-     * Disconnects the current Bluetooth socket and resets status.
+     * Audio reactivity beat frame sender with ~30-40ms throttling to avoid overwhelming BLE GATT buffer.
      */
+    suspend fun sendAudioBeatFrame(frame: String): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - lastAudioFrameTimeMs < 30L) {
+            return false // Throttled
+        }
+        lastAudioFrameTimeMs = now
+        return sendCommand(frame)
+    }
+
+    // Security Commands (Requirement 2 Alignment)
+    suspend fun sendLock(): Boolean = sendCommand("S:LOCK")
+    suspend fun sendUnlock(): Boolean = sendCommand("S:UNLOCK")
+    suspend fun sendToggleLock(): Boolean = sendCommand("S:TOGLOCK")
+    suspend fun sendArmOn(): Boolean = sendCommand("S:ARM_ON")
+    suspend fun sendArmOff(): Boolean = sendCommand("S:ARM_OFF")
+
+    // Lighting Commands (Requirement 2 Alignment)
+    suspend fun sendLightOff(): Boolean = sendCommand("L:OFF")
+    suspend fun sendLightLow(): Boolean = sendCommand("L:LOW")
+    suspend fun sendLightHigh(): Boolean = sendCommand("L:HIGH")
+    suspend fun sendLightInhibit(): Boolean = sendCommand("L:INHIBIT")
+    suspend fun sendSignalLeft(): Boolean = sendCommand("L:LEFT")
+    suspend fun sendSignalRight(): Boolean = sendCommand("L:RIGHT")
+    suspend fun sendSignalStop(): Boolean = sendCommand("L:STOP")
+
+    // Custom Commands (Requirement 2 Alignment)
+    suspend fun sendColor(hex: String): Boolean = sendCommand("C:COL:${hex.uppercase(Locale.ROOT)}")
+    suspend fun sendBrightness(value: Int): Boolean = sendCommand("C:BRI:${value.coerceIn(0, 255)}")
+    suspend fun sendPreset(presetIndex: Int): Boolean = sendCommand("C:P$presetIndex")
+
+    // Clock Sync Command (Requirement 2 Alignment)
+    suspend fun syncClock(timestamp: Long = System.currentTimeMillis() / 1000L): Boolean = sendCommand("Clo:$timestamp")
+
+    // Legacy / Siren helpers
+    suspend fun sendLightOn(): Boolean = sendLightHigh()
+    suspend fun sendSirenOn(): Boolean = sendCommand("S:ARM_ON")
+    suspend fun sendSirenOff(): Boolean = sendCommand("S:ARM_OFF")
+
     suspend fun disconnect() = withContext(Dispatchers.IO) {
         disconnectInternal()
     }
 
     private fun disconnectInternal() {
-        readJob?.cancel()
-        readJob = null
-
-        try {
-            outputStream?.close()
-        } catch (e: Exception) {
-            Log.w(TAG, "Erreur fermeture outputStream", e)
-        } finally {
-            outputStream = null
-        }
-
-        try {
-            socket?.close()
-        } catch (e: Exception) {
-            Log.w(TAG, "Erreur fermeture socket", e)
-        } finally {
-            socket = null
-        }
-
-        _connectionState.value = ConnectionState.Disconnected
+        stopBleScan()
+        closeGatt()
     }
 
-    /**
-     * Adds a line to the terminal log stream.
-     */
+    @Suppress("MissingPermission")
+    private fun closeGatt() {
+        try {
+            bluetoothGatt?.disconnect()
+        } catch (e: Exception) {
+            Log.w(TAG, "Erreur disconnect GATT: ${e.message}")
+        }
+        try {
+            bluetoothGatt?.close()
+        } catch (e: Exception) {
+            Log.w(TAG, "Erreur close GATT: ${e.message}")
+        } finally {
+            bluetoothGatt = null
+            writeCharacteristic = null
+            notifyCharacteristic = null
+            _connectionState.value = ConnectionState.Disconnected
+            addLog("Connexion Bluetooth fermée", isIncoming = false)
+        }
+    }
+
     private fun addLog(text: String, isIncoming: Boolean) {
-        Log.d(TAG, text)
-        _logMessages.update { currentLogs ->
-            val newLog = LogMessage(text = text, isIncoming = isIncoming)
-            (currentLogs + newLog).takeLast(MAX_LOG_ENTRIES)
+        val entry = LogMessage(text = text, isIncoming = isIncoming)
+        _logMessages.update { current ->
+            val updated = current + entry
+            if (updated.size > MAX_LOG_ENTRIES) {
+                updated.drop(updated.size - MAX_LOG_ENTRIES)
+            } else {
+                updated
+            }
         }
     }
 

@@ -1,0 +1,552 @@
+package com.soft.koyar.ui.dashboard
+
+import android.Manifest
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.ColorMatrixColorFilter
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.location.Location
+import android.preference.PreferenceManager
+import android.view.MotionEvent
+import android.view.animation.DecelerateInterpolator
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.CopyrightOverlay
+import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
+import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
+import org.osmdroid.views.overlay.mylocation.IMyLocationProvider
+import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
+
+/**
+ * Calculates shortest angle difference for smooth 360-degree map orientation transitions.
+ */
+fun lerpAngleDiff(start: Float, end: Float): Float {
+    var diff = (end - start) % 360f
+    if (diff > 180f) diff -= 360f
+    if (diff < -180f) diff += 360f
+    return diff
+}
+
+/**
+ * Calculates the target map center GeoPoint so that the user's bike location is rendered
+ * at the cockpit offset (~1/2 horizontally and ~2/3 vertically from top, in lower screen).
+ */
+fun calculateCockpitOffsetCenter(
+    mapView: MapView,
+    userLocation: GeoPoint,
+    bearing: Float
+): GeoPoint {
+    val width = mapView.width
+    val height = mapView.height
+    if (width <= 0 || height <= 0) return userLocation
+
+    val targetMapOrientation = (360f - (bearing % 360f)) % 360f
+
+    val savedOrientation = mapView.mapOrientation
+    val savedCenter = mapView.mapCenter
+
+    mapView.mapOrientation = targetMapOrientation
+    mapView.controller.setCenter(userLocation)
+    val proj = mapView.projection ?: run {
+        mapView.mapOrientation = savedOrientation
+        return userLocation
+    }
+
+    val targetPixelX = width / 2
+    val targetPixelY = (height * 2.0 / 3.0).toInt()
+
+    val offsetPixelX = width - targetPixelX
+    val offsetPixelY = height - targetPixelY
+
+    val offsetPoint = proj.fromPixels(offsetPixelX, offsetPixelY)
+    val resultGeoPoint = GeoPoint(offsetPoint.latitude, offsetPoint.longitude)
+
+    if (savedCenter != null) {
+        mapView.controller.setCenter(savedCenter)
+    }
+    mapView.mapOrientation = savedOrientation
+
+    return resultGeoPoint
+}
+
+/**
+ * Enhanced OpenStreetMap View (`DashboardMapView.kt`):
+ * - Pure Binary Black Background & White Roads Matrix: Crushes land, water, parks to 100% pitch black (#000000)
+ *   and renders road networks in 100% bright white (#FFFFFF).
+ * - Fallback Vector Canvas Overlay: Renders a crisp vector grid, high-contrast roads, and position beacon
+ *   behind the MapView so UI map context is instantly available even prior to tile downloads.
+ * - Cockpit Camera Positioning: User's bike icon sits at cockpit offset (~1/2 horizontal, lower 1/3 screen).
+ * - Smooth Position & Orientation Interpolation: 350ms transitions.
+ * - Dynamic Heading Follow: Continuously rotates map bearing (-bearing) so direction of travel points UP.
+ * - Multi-Touch Manual Rotation & Gestures: Free rotation & pan with RotationGestureOverlay.
+ * - Sleek "Recentrer" Button: Smoked frosted glass style overlay to resume auto-follow.
+ */
+@SuppressLint("ClickableViewAccessibility")
+@Suppress("DEPRECATION", "UNUSED_PARAMETER")
+@Composable
+fun DashboardMapView(
+    modifier: Modifier = Modifier,
+    speed: Float = 0f
+) {
+    val context = LocalContext.current
+
+    // Initialize OSMDroid Configuration & UserAgent BEFORE MapView creation
+    remember(context) {
+        Configuration.getInstance().userAgentValue = "BikonectApp/1.0 (" + context.packageName + ")"
+        Configuration.getInstance().load(
+            context,
+            PreferenceManager.getDefaultSharedPreferences(context)
+        )
+        true
+    }
+
+    var hasLocationPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        hasLocationPermission = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+    }
+
+    LaunchedEffect(Unit) {
+        if (!hasLocationPermission) {
+            try {
+                permissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    )
+                )
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    var isAutoFollowEnabled by remember { mutableStateOf(true) }
+    var currentGeoPoint by remember { mutableStateOf(GeoPoint(48.8566, 2.3522)) }
+    var currentBearing by remember { mutableFloatStateOf(0f) }
+    var animator by remember { mutableStateOf<ValueAnimator?>(null) }
+
+    fun animateCameraTo(mapView: MapView, targetLat: Double, targetLon: Double, targetBearing: Float) {
+        val startLat = mapView.mapCenter.latitude
+        val startLon = mapView.mapCenter.longitude
+        val startBearing = mapView.mapOrientation
+
+        val bearingDiff = lerpAngleDiff(startBearing, targetBearing)
+
+        animator?.cancel()
+        animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 350L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                val fraction = anim.animatedValue as Float
+                val animLat = startLat + (targetLat - startLat) * fraction
+                val animLon = startLon + (targetLon - startLon) * fraction
+                val animBearing = startBearing + bearingDiff * fraction
+
+                mapView.mapOrientation = (animBearing % 360f + 360f) % 360f
+                mapView.controller.setCenter(GeoPoint(animLat, animLon))
+                mapView.invalidate()
+            }
+            start()
+        }
+    }
+
+    fun updateCameraLocation(mapView: MapView, loc: Location) {
+        currentGeoPoint = GeoPoint(loc.latitude, loc.longitude)
+        if (loc.hasBearing()) {
+            currentBearing = loc.bearing
+        }
+
+        if (isAutoFollowEnabled) {
+            val targetOrientation = (360f - (currentBearing % 360f)) % 360f
+            val offsetTarget = calculateCockpitOffsetCenter(mapView, currentGeoPoint, currentBearing)
+            animateCameraTo(mapView, offsetTarget.latitude, offsetTarget.longitude, targetOrientation)
+        }
+    }
+
+    val mapView = remember {
+        MapView(context).apply {
+            setTileSource(TileSourceFactory.MAPNIK)
+            setBuiltInZoomControls(false)
+            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+            setMultiTouchControls(true)
+            isTilesScaledToDpi = true
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+
+            overlays.removeIf { it is CopyrightOverlay }
+            controller.setZoom(18.0)
+
+            // Pure Binary Black Background & White Roads Matrix
+            val pureBlackWhiteRoadsMatrix = floatArrayOf(
+                -10.0f,   0.0f,   0.0f, 0.0f, 2000.0f,
+                  0.0f, -10.0f,   0.0f, 0.0f, 2000.0f,
+                  0.0f,   0.0f, -10.0f, 0.0f, 2000.0f,
+                  0.0f,   0.0f,   0.0f, 1.0f,    0.0f
+            )
+            overlayManager.tilesOverlay.setColorFilter(ColorMatrixColorFilter(pureBlackWhiteRoadsMatrix))
+
+            val rotationOverlay = RotationGestureOverlay(this).apply {
+                isEnabled = true
+            }
+            overlays.add(rotationOverlay)
+
+            var touchStartX = 0f
+            var touchStartY = 0f
+            setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        touchStartX = event.x
+                        touchStartY = event.y
+                    }
+                    MotionEvent.ACTION_POINTER_DOWN -> {
+                        if (isAutoFollowEnabled) {
+                            animator?.cancel()
+                            isAutoFollowEnabled = false
+                        }
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = kotlin.math.abs(event.x - touchStartX)
+                        val dy = kotlin.math.abs(event.y - touchStartY)
+                        if (dx > 10f || dy > 10f || event.pointerCount > 1) {
+                            if (isAutoFollowEnabled) {
+                                animator?.cancel()
+                                isAutoFollowEnabled = false
+                            }
+                        }
+                    }
+                }
+                false
+            }
+        }
+    }
+
+    val myLocationOverlay = remember(hasLocationPermission) {
+        if (hasLocationPermission) {
+            object : MyLocationNewOverlay(GpsMyLocationProvider(context), mapView) {
+                override fun onLocationChanged(location: Location?, source: IMyLocationProvider?) {
+                    super.onLocationChanged(location, source)
+                    location?.let { loc ->
+                        updateCameraLocation(mapView, loc)
+                    }
+                }
+            }.apply {
+                enableMyLocation()
+                disableFollowLocation()
+                isDrawAccuracyEnabled = false
+            }
+        } else null
+    }
+
+    // Sensor Orientation Listener for compass / device orientation updates
+    val sensorManager = remember(context) {
+        context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    }
+
+    DisposableEffect(context, isAutoFollowEnabled) {
+        val rotationSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+            ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ORIENTATION)
+
+        var lastSensorUpdate = 0L
+
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent?) {
+                if (event == null) return
+                val now = System.currentTimeMillis()
+                if (now - lastSensorUpdate < 60) return
+                lastSensorUpdate = now
+
+                var sensorAzimuth = 0f
+                if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
+                    val rotationMatrix = FloatArray(9)
+                    SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+                    val orientation = FloatArray(3)
+                    SensorManager.getOrientation(rotationMatrix, orientation)
+                    sensorAzimuth = Math.toDegrees(orientation[0].toDouble()).toFloat()
+                    if (sensorAzimuth < 0) sensorAzimuth += 360f
+                } else if (event.sensor.type == Sensor.TYPE_ORIENTATION) {
+                    sensorAzimuth = (event.values[0] % 360f + 360f) % 360f
+                }
+
+                val lastLoc = myLocationOverlay?.lastFix
+                val hasActiveGpsBearing = lastLoc != null && lastLoc.hasBearing() && lastLoc.speed > 0.5f
+
+                if (!hasActiveGpsBearing) {
+                    val diff = kotlin.math.abs(lerpAngleDiff(currentBearing, sensorAzimuth))
+                    if (diff > 2f) {
+                        currentBearing = sensorAzimuth
+                        if (isAutoFollowEnabled) {
+                            val targetOrientation = (360f - (currentBearing % 360f)) % 360f
+                            val offsetTarget = calculateCockpitOffsetCenter(mapView, currentGeoPoint, currentBearing)
+                            animateCameraTo(mapView, offsetTarget.latitude, offsetTarget.longitude, targetOrientation)
+                        }
+                    }
+                }
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+
+        if (rotationSensor != null) {
+            sensorManager?.registerListener(listener, rotationSensor, SensorManager.SENSOR_DELAY_UI)
+        }
+
+        onDispose {
+            sensorManager?.unregisterListener(listener)
+        }
+    }
+
+    LaunchedEffect(myLocationOverlay) {
+        myLocationOverlay?.let { overlay ->
+            if (!mapView.overlays.contains(overlay)) {
+                mapView.overlays.add(overlay)
+            }
+            overlay.enableMyLocation()
+            overlay.disableFollowLocation()
+        }
+    }
+
+    DisposableEffect(mapView, myLocationOverlay) {
+        mapView.onResume()
+        onDispose {
+            animator?.cancel()
+            myLocationOverlay?.disableMyLocation()
+            myLocationOverlay?.disableFollowLocation()
+            mapView.onPause()
+            mapView.onDetach()
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // Fallback Vector Canvas Overlay
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val width = size.width
+            val height = size.height
+
+            // 1. Pitch black background (#0A0A0D)
+            drawRect(color = Color(0xFF0A0A0D))
+
+            // 2. High-contrast vector grid
+            val gridSize = 60.dp.toPx()
+            var x = 0f
+            while (x <= width) {
+                drawLine(
+                    color = Color(0x1AFFFFFF),
+                    start = Offset(x, 0f),
+                    end = Offset(x, height),
+                    strokeWidth = 1.dp.toPx()
+                )
+                x += gridSize
+            }
+            var y = 0f
+            while (y <= height) {
+                drawLine(
+                    color = Color(0x1AFFFFFF),
+                    start = Offset(0f, y),
+                    end = Offset(width, y),
+                    strokeWidth = 1.dp.toPx()
+                )
+                y += gridSize
+            }
+
+            // 3. Vector road structure
+            val mainRoadWidth = 4.dp.toPx()
+            val secondaryRoadWidth = 2.dp.toPx()
+            val roadColor = Color(0xEEFFFFFF)
+            val secondaryRoadColor = Color(0x66FFFFFF)
+
+            val beaconX = width / 2f
+            val beaconY = height * 2f / 3f
+
+            // Arterial routes
+            drawLine(
+                color = roadColor,
+                start = Offset(0f, beaconY + 120.dp.toPx()),
+                end = Offset(width, beaconY - 80.dp.toPx()),
+                strokeWidth = mainRoadWidth
+            )
+            drawLine(
+                color = roadColor,
+                start = Offset(beaconX - 100.dp.toPx(), height),
+                end = Offset(beaconX + 80.dp.toPx(), 0f),
+                strokeWidth = mainRoadWidth
+            )
+            // Cross roads
+            drawLine(
+                color = secondaryRoadColor,
+                start = Offset(0f, beaconY),
+                end = Offset(width, beaconY),
+                strokeWidth = secondaryRoadWidth
+            )
+            drawLine(
+                color = secondaryRoadColor,
+                start = Offset(beaconX, 0f),
+                end = Offset(beaconX, height),
+                strokeWidth = secondaryRoadWidth
+            )
+
+            // 4. Position beacon indicator
+            val beaconRadius = 10.dp.toPx()
+            drawCircle(
+                color = Color(0x3300E5FF),
+                radius = beaconRadius * 2.2f,
+                center = Offset(beaconX, beaconY)
+            )
+            drawCircle(
+                color = Color(0x6600E5FF),
+                radius = beaconRadius * 1.4f,
+                center = Offset(beaconX, beaconY)
+            )
+            drawCircle(
+                color = Color(0xFFFFFFFF),
+                radius = beaconRadius,
+                center = Offset(beaconX, beaconY)
+            )
+            drawCircle(
+                color = Color(0xFF00E5FF),
+                radius = beaconRadius * 0.6f,
+                center = Offset(beaconX, beaconY)
+            )
+
+            // Heading direction arrow (points straight UP in heading-up cockpit mode)
+            val arrowLength = 16.dp.toPx()
+            val rad = Math.toRadians(-90.0)
+            val tipX = beaconX + arrowLength * kotlin.math.cos(rad).toFloat()
+            val tipY = beaconY + arrowLength * kotlin.math.sin(rad).toFloat()
+            drawLine(
+                color = Color(0xFF00E5FF),
+                start = Offset(beaconX, beaconY),
+                end = Offset(tipX, tipY),
+                strokeWidth = 3.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+
+        AndroidView(
+            factory = { mapView },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Sleek "Recentrer" button in dark smoked frosted glass style
+        AnimatedVisibility(
+            visible = !isAutoFollowEnabled,
+            enter = fadeIn(tween(300)) + scaleIn(tween(300)),
+            exit = fadeOut(tween(300)) + scaleOut(tween(300)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 24.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .background(
+                        color = Color(0xDD0E0E14),
+                        shape = RoundedCornerShape(20.dp)
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = Color(0x66FFFFFF),
+                        shape = RoundedCornerShape(20.dp)
+                    )
+                    .clickable {
+                        isAutoFollowEnabled = true
+                        myLocationOverlay?.lastFix?.let { loc ->
+                            currentGeoPoint = GeoPoint(loc.latitude, loc.longitude)
+                            if (loc.hasBearing()) {
+                                currentBearing = loc.bearing
+                            }
+                        }
+                        val targetOrientation = (360f - (currentBearing % 360f)) % 360f
+                        mapView.mapOrientation = targetOrientation
+                        val offsetTarget = calculateCockpitOffsetCenter(mapView, currentGeoPoint, currentBearing)
+                        animateCameraTo(mapView, offsetTarget.latitude, offsetTarget.longitude, targetOrientation)
+                    }
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MyLocation,
+                        contentDescription = "Recentrer",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Recentrer",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    )
+                }
+            }
+        }
+    }
+}
