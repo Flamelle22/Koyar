@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -28,24 +27,12 @@ fun NeonCard(
 ) {
     val shape = RoundedCornerShape(16.dp)
     val actualBorderColor = borderColor ?: Color(0x66FFFFFF)
-
-    val cardModifier = if (backgroundColor == null) {
-        modifier
-            .fillMaxWidth()
-            .background(
-                brush = Brush.verticalGradient(
-                    listOf(Color(0xEE161622), Color(0xBB0A0A10))
-                ),
-                shape = shape
-            )
-    } else {
-        modifier
-            .fillMaxWidth()
-            .background(backgroundColor, shape)
-    }
+    val actualBgColor = backgroundColor ?: Color(0x40121218)
 
     Box(
-        modifier = cardModifier
+        modifier = modifier
+            .fillMaxWidth()
+            .background(actualBgColor, shape)
             .border(borderWidth, actualBorderColor, shape)
             .padding(contentPadding),
         content = content

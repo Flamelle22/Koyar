@@ -11,12 +11,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +36,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
@@ -44,7 +43,6 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,13 +57,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -81,7 +76,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Dashboard Screen (Landscape / Full Screen) in Dark Smoked Frosted Glass style.
+ * Dashboard Screen (Landscape / Full Screen) with Left-Handed Layout, Touch Zones, and Frosted Glass styling.
  */
 @Composable
 fun DashboardScreen(
@@ -161,17 +156,173 @@ fun DashboardScreen(
             speed = bikeState.speed
         )
 
+        // Left 1/3 of screen = toggle left turn signal (L:LEFT)
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(0.33f)
+                .align(Alignment.CenterStart)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    if (bikeState.turnSignal == "l") {
+                        viewModel.sendSignalStop()
+                    } else {
+                        viewModel.sendSignalLeft()
+                    }
+                }
+        )
+
+        // Right 1/3 of screen = toggle right turn signal (L:RIGHT)
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(0.33f)
+                .align(Alignment.CenterEnd)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    if (bikeState.turnSignal == "r") {
+                        viewModel.sendSignalStop()
+                    } else {
+                        viewModel.sendSignalRight()
+                    }
+                }
+        )
+
         Row(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            // Left Side: Headlights control buttons + STOP button located directly below headlights with reduced width
             Column(
                 modifier = Modifier
-                    .weight(1.1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(end = 24.dp, top = 8.dp),
+                verticalArrangement = Arrangement.Top,
+                horizontalAlignment = Alignment.Start
             ) {
-                Column {
+                if (leftSignalAlpha > 0.01f) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Turn Signal Left",
+                            tint = Color(0xFF00FF66).copy(alpha = leftSignalAlpha),
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "LEFT SIGNAL ACTIVE",
+                            color = Color(0xFF00FF66).copy(alpha = leftSignalAlpha),
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Text(
+                    text = "LIGHTING CONTROL",
+                    color = themeColors.textSecondary,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(0.66f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        NeonButton(
+                            text = "Code",
+                            icon = Icons.Rounded.FlashOn,
+                            onClick = { viewModel.sendLightLow() },
+                            modifier = Modifier.weight(1f)
+                        )
+                        NeonButton(
+                            text = "Phares",
+                            icon = Icons.Rounded.FlashOn,
+                            onClick = { viewModel.sendLightHigh() },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        NeonButton(
+                            text = "Éteint",
+                            icon = Icons.Rounded.FlashOff,
+                            onClick = { viewModel.sendLightOff() },
+                            modifier = Modifier.weight(1f)
+                        )
+                        NeonButton(
+                            text = "Inhibe",
+                            onClick = { viewModel.sendLightInhibit() },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                EmergencyStopButton(
+                    isEmergency = isEmergencyBtnActive,
+                    onStopClick = { viewModel.sendSignalStop() },
+                    onHold2sEmergency = { isEmergencyBtnActive = true },
+                    onHold4sFullscreen = {
+                        isEmergencyFullscreenView = true
+                    },
+                    modifier = Modifier.fillMaxWidth(0.66f)
+                )
+            }
+
+            // Right Side: Speed, Distance & Time, Media player (enlarged buttons, no text, no album art)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(start = 24.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End
+            ) {
+                if (rightSignalAlpha > 0.01f) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "RIGHT SIGNAL ACTIVE",
+                            color = Color(0xFF00FF66).copy(alpha = rightSignalAlpha),
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = "Turn Signal Right",
+                            tint = Color(0xFF00FF66).copy(alpha = rightSignalAlpha),
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                }
+
+                Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = "SPEED",
                         color = themeColors.textSecondary,
@@ -184,25 +335,24 @@ fun DashboardScreen(
                     Text(
                         text = "%.1f".format(bikeState.speed),
                         color = themeColors.textPrimary,
-                        fontSize = 38.sp,
+                        fontSize = 42.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "KM/H",
                         color = themeColors.textPrimary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
                     )
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = "DIST",
                             color = themeColors.textSecondary,
@@ -219,7 +369,7 @@ fun DashboardScreen(
                         )
                     }
 
-                    Column {
+                    Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = "TIME",
                             color = themeColors.textSecondary,
@@ -231,149 +381,12 @@ fun DashboardScreen(
                     }
                 }
 
-                if (leftSignalAlpha > 0.01f) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Turn Signal Left",
-                            tint = Color(0xFF00FF66).copy(alpha = leftSignalAlpha),
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "LEFT SIGNAL",
-                            color = Color(0xFF00FF66).copy(alpha = leftSignalAlpha),
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
                 MultimediaControlSection(
                     mediaState = mediaState,
                     onPlayPauseToggle = { viewModel.togglePlayPause() },
                     onSkipPrevious = { viewModel.skipPrevious() },
                     onSkipNext = { viewModel.skipNext() }
                 )
-            }
-
-            Spacer(modifier = Modifier.weight(0.8f))
-
-            Column(
-                modifier = Modifier
-                    .weight(1.1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.SpaceBetween,
-                horizontalAlignment = Alignment.End
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "LIGHTING",
-                        color = themeColors.textSecondary,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NeonButton(
-                            text = "Code",
-                            icon = Icons.Rounded.FlashOn,
-                            onClick = { viewModel.sendLightLow() },
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        NeonButton(
-                            text = "Phares",
-                            icon = Icons.Rounded.FlashOn,
-                            onClick = { viewModel.sendLightHigh() },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NeonButton(
-                            text = "Éteint",
-                            icon = Icons.Rounded.FlashOff,
-                            onClick = { viewModel.sendLightOff() },
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        NeonButton(
-                            text = "Inhibe",
-                            onClick = { viewModel.sendLightInhibit() },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    thickness = 1.dp,
-                    color = Color(0x66FFFFFF)
-                )
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (rightSignalAlpha > 0.01f) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.End,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "RIGHT SIGNAL",
-                                color = Color(0xFF00FF66).copy(alpha = rightSignalAlpha),
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "Turn Signal Right",
-                                tint = Color(0xFF00FF66).copy(alpha = rightSignalAlpha),
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        NeonButton(
-                            text = "← L",
-                            onClick = { viewModel.sendSignalLeft() },
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        EmergencyStopButton(
-                            isEmergency = isEmergencyBtnActive,
-                            onStopClick = { viewModel.sendSignalStop() },
-                            onHold2sEmergency = { isEmergencyBtnActive = true },
-                            onHold4sFullscreen = {
-                                isEmergencyFullscreenView = true
-                            },
-                            modifier = Modifier.weight(1.8f)
-                        )
-
-                        NeonButton(
-                            text = "R →",
-                            onClick = { viewModel.sendSignalRight() },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
             }
         }
 
@@ -428,12 +441,7 @@ private fun EmergencyStopButton(
     val bgModifier = if (isEmergency) {
         Modifier.background(Color(0xFFFF1744), shape)
     } else {
-        Modifier.background(
-            brush = Brush.verticalGradient(
-                listOf(Color(0xEE161622), Color(0xBB0A0A10))
-            ),
-            shape = shape
-        )
+        Modifier.background(Color(0x99121218), shape)
     }
 
     val borderColor = if (isEmergency) Color(0xFFFF1744) else Color(0x66FFFFFF)
@@ -441,7 +449,7 @@ private fun EmergencyStopButton(
 
     Box(
         modifier = modifier
-            .height(44.dp)
+            .height(48.dp)
             .then(bgModifier)
             .border(1.dp, borderColor, shape)
             .pointerInput(Unit) {
@@ -472,15 +480,16 @@ private fun EmergencyStopButton(
                 imageVector = if (isEmergency) Icons.Rounded.Warning else Icons.Rounded.Stop,
                 contentDescription = "Stop Emergency",
                 tint = contentColor,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(20.dp)
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = if (isEmergency) "EMERGENCY" else "STOP",
                 color = contentColor,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
             )
         }
     }
@@ -543,7 +552,7 @@ private fun EmergencyFullscreenOverlay(
 
             val contactShape = RoundedCornerShape(14.dp)
             val contactBorderColor = Color(0x66FFFFFF)
-            val contactBg = Color(0xCC0E0E14)
+            val contactBg = Color(0x99121218)
 
             Box(
                 modifier = Modifier
@@ -607,7 +616,7 @@ private fun EmergencyContactRow(
 ) {
     val shape = RoundedCornerShape(14.dp)
     val borderColor = Color(0x66FFFFFF)
-    val bg = Color(0xCC0E0E14)
+    val bg = Color(0x99121218)
 
     Box(
         modifier = Modifier
@@ -679,6 +688,9 @@ private fun RealTimeClock(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Media player section with enlarged buttons, no text, and no album art.
+ */
 @Composable
 private fun MultimediaControlSection(
     mediaState: MediaState,
@@ -687,125 +699,73 @@ private fun MultimediaControlSection(
     onSkipNext: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(10.dp)
-    val borderCol = Color(0x66FFFFFF)
+    val shape = RoundedCornerShape(14.dp)
     val buttonBorderCol = Color(0x66FFFFFF)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
+            .padding(vertical = 4.dp),
+        contentAlignment = Alignment.CenterEnd
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+            val btnBg = Color(0x99121218)
+
+            // Previous button (enlarged)
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(btnBg, shape)
+                    .border(1.dp, buttonBorderCol, shape)
+                    .clickable { onSkipPrevious() },
+                contentAlignment = Alignment.Center
             ) {
-                val albumArtBg = Color(0xCC0E0E14)
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .background(albumArtBg, shape)
-                        .border(1.dp, borderCol, shape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (mediaState.albumArtBitmap != null) {
-                        Image(
-                            bitmap = mediaState.albumArtBitmap.asImageBitmap(),
-                            contentDescription = "Album Art",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.MusicNote,
-                            contentDescription = "Album Art",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Column {
-                    Text(
-                        text = mediaState.trackTitle,
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = mediaState.artist,
-                        color = Color(0xCCFFFFFF),
-                        fontSize = 9.sp,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.SkipPrevious,
+                    contentDescription = "Previous Track",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                val btnBg = Color(0xCC0E0E14)
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .background(btnBg, shape)
-                        .border(1.dp, buttonBorderCol, shape)
-                        .clickable { onSkipPrevious() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Previous Track",
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
+            // Play/Pause button (enlarged)
+            val playBg = if (mediaState.isPlaying) Color(0xEE2A2A3C) else Color(0x99121218)
+            val playBorderCol = if (mediaState.isPlaying) Color(0xFFFFFFFF) else buttonBorderCol
 
-                val playBg = if (mediaState.isPlaying) Color(0xEE2A2A3C) else Color(0xCC0E0E14)
-                val playBorderCol = if (mediaState.isPlaying) Color(0xFFFFFFFF) else buttonBorderCol
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .background(playBg, shape)
+                    .border(1.dp, playBorderCol, shape)
+                    .clickable { onPlayPauseToggle() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (mediaState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = "Play Pause",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
 
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .background(playBg, shape)
-                        .border(1.dp, playBorderCol, shape)
-                        .clickable { onPlayPauseToggle() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (mediaState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = "Play Pause",
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-
-
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .background(btnBg, shape)
-                        .border(1.dp, buttonBorderCol, shape)
-                        .clickable { onSkipNext() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Next Track",
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
+            // Next button (enlarged)
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(btnBg, shape)
+                    .border(1.dp, buttonBorderCol, shape)
+                    .clickable { onSkipNext() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = "Next Track",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
             }
         }
     }

@@ -19,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
@@ -42,7 +41,7 @@ fun NeonButton(
     icon: ImageVector? = null,
     isFilled: Boolean = false,
     enabled: Boolean = true,
-    cutCornerSize: Dp = 0.dp, // Kept for API compatibility if called with cutCornerSize
+    cutCornerSize: Dp = 0.dp,
     paddingValues: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -50,16 +49,7 @@ fun NeonButton(
 
     val shape = RoundedCornerShape(14.dp)
 
-    val activeBorderColor = when {
-        borderColor != null -> borderColor
-        isFilled || isPressed -> Color(0xFFFFFFFF)
-        else -> Color(0x66FFFFFF)
-    }
-
-    val currentBorderColor = when {
-        !enabled -> Color(0x33FFFFFF)
-        else -> activeBorderColor
-    }
+    val actualBorderColor = borderColor ?: Color(0x66FFFFFF)
 
     val contentColor = when {
         !enabled -> Color(0x66FFFFFF)
@@ -68,25 +58,15 @@ fun NeonButton(
     }
 
     val modernBg = when {
-        !enabled -> Color(0x440E0E14)
-        isPressed || isFilled -> Color(0xEE2A2A3C)
-        else -> null
-    }
-
-    val boxModifier = if (modernBg != null) {
-        modifier.background(modernBg, shape)
-    } else {
-        modifier.background(
-            brush = Brush.verticalGradient(
-                listOf(Color(0xEE161622), Color(0xBB0A0A10))
-            ),
-            shape = shape
-        )
+        !enabled -> Color(0x20121218)
+        isPressed || isFilled -> Color(0x60121218)
+        else -> Color(0x40121218)
     }
 
     Box(
-        modifier = boxModifier
-            .border(1.dp, currentBorderColor, shape)
+        modifier = modifier
+            .background(modernBg, shape)
+            .border(1.dp, actualBorderColor, shape)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,

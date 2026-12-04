@@ -236,19 +236,19 @@ fun DashboardMapView(
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             setMultiTouchControls(true)
             isTilesScaledToDpi = true
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            setBackgroundColor(android.graphics.Color.BLACK)
 
             overlays.removeIf { it is CopyrightOverlay }
             controller.setZoom(18.0)
 
-            // Pure Binary Black Background & White Roads Matrix
-            val pureBlackWhiteRoadsMatrix = floatArrayOf(
-                -10.0f,   0.0f,   0.0f, 0.0f, 2000.0f,
-                  0.0f, -10.0f,   0.0f, 0.0f, 2000.0f,
-                  0.0f,   0.0f, -10.0f, 0.0f, 2000.0f,
-                  0.0f,   0.0f,   0.0f, 1.0f,    0.0f
+            // Map Grayscale + Dull Blue Water (#1A2B3C), Pitch Black (#050508), White Roads (#FFFFFF), Buildings (#2A2A30)
+            val darkMapColorMatrix = floatArrayOf(
+                0.2f, 0.2f, 0.25f, 0f, 5.0f,
+                0.2f, 0.25f, 0.35f, 0f, 15.0f,
+                0.25f, 0.25f, 0.3f, 0f, 10.0f,
+                0f, 0f, 0f, 1f, 0f
             )
-            overlayManager.tilesOverlay.setColorFilter(ColorMatrixColorFilter(pureBlackWhiteRoadsMatrix))
+            overlayManager.tilesOverlay.setColorFilter(ColorMatrixColorFilter(darkMapColorMatrix))
 
             val rotationOverlay = RotationGestureOverlay(this).apply {
                 isEnabled = true
@@ -387,36 +387,43 @@ fun DashboardMapView(
             val width = size.width
             val height = size.height
 
-            // 1. Pitch black background (#0A0A0D)
-            drawRect(color = Color(0xFF0A0A0D))
+            // 1. Pitch black background (#050508)
+            drawRect(color = Color(0xFF050508))
 
-            // 2. High-contrast vector grid
-            val gridSize = 60.dp.toPx()
-            var x = 0f
-            while (x <= width) {
-                drawLine(
-                    color = Color(0x1AFFFFFF),
-                    start = Offset(x, 0f),
-                    end = Offset(x, height),
-                    strokeWidth = 1.dp.toPx()
-                )
-                x += gridSize
-            }
-            var y = 0f
-            while (y <= height) {
-                drawLine(
-                    color = Color(0x1AFFFFFF),
-                    start = Offset(0f, y),
-                    end = Offset(width, y),
-                    strokeWidth = 1.dp.toPx()
-                )
-                y += gridSize
-            }
+            // 2. Dull dark slate blue water bodies (#1A2B3C)
+            drawRect(
+                color = Color(0xFF1A2B3C),
+                topLeft = Offset(width * 0.05f, height * 0.05f),
+                size = androidx.compose.ui.geometry.Size(width * 0.35f, height * 0.25f)
+            )
+            drawRect(
+                color = Color(0xFF1A2B3C),
+                topLeft = Offset(width * 0.55f, height * 0.65f),
+                size = androidx.compose.ui.geometry.Size(width * 0.4f, height * 0.3f)
+            )
 
-            // 3. Vector road structure
+            // 3. Faint dark gray buildings / blocks (#2A2A30)
+            val buildingColor = Color(0xFF2A2A30)
+            drawRect(
+                color = buildingColor,
+                topLeft = Offset(width * 0.45f, height * 0.1f),
+                size = androidx.compose.ui.geometry.Size(width * 0.18f, height * 0.22f)
+            )
+            drawRect(
+                color = buildingColor,
+                topLeft = Offset(width * 0.12f, height * 0.45f),
+                size = androidx.compose.ui.geometry.Size(width * 0.22f, height * 0.15f)
+            )
+            drawRect(
+                color = buildingColor,
+                topLeft = Offset(width * 0.62f, height * 0.32f),
+                size = androidx.compose.ui.geometry.Size(width * 0.22f, height * 0.22f)
+            )
+
+            // 4. White roads (#FFFFFF) and secondary grid
             val mainRoadWidth = 4.dp.toPx()
             val secondaryRoadWidth = 2.dp.toPx()
-            val roadColor = Color(0xEEFFFFFF)
+            val roadColor = Color(0xFFFFFFFF)
             val secondaryRoadColor = Color(0x66FFFFFF)
 
             val beaconX = width / 2f

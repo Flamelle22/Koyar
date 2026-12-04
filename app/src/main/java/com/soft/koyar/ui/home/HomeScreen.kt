@@ -49,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.soft.koyar.data.model.ConnectionState
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.soft.koyar.ui.components.IsometricBikePreview
 import com.soft.koyar.ui.components.NeonButton
@@ -106,7 +105,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.Top,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 HeaderIconsOnly(
@@ -116,10 +115,12 @@ fun HomeScreen(
                     onLockIconClick = { viewModel.sendToggleLock() }
                 )
 
+                Spacer(modifier = Modifier.height(4.dp))
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .height(260.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     DarkMatterCanvas(
@@ -153,29 +154,17 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .padding(top = 8.dp)
+                                .padding(top = 4.dp)
                         )
                     }
                 }
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                ) {
-                    Text(
-                        text = "RSSI: ${if (isConnected) "${bikeState.rssi} dBm" else "DISCONNECTED"}  •  DIST: %.1f KM".format(bikeState.distance),
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    )
-                }
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth(0.6f)
-                        .padding(bottom = 16.dp),
+                        .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     AnimatedVisibility(
@@ -240,7 +229,20 @@ fun HomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "RSSI: ${if (isConnected) "${bikeState.rssi} dBm" else "DISCONNECTED"}  •  DIST: %.1f KM".format(bikeState.distance),
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    )
+                }
             }
 
             Box(
@@ -267,13 +269,6 @@ fun HomeScreen(
 
                     displayPresets.forEach { preset ->
                         val presetModifier = Modifier
-                            .background(
-                                brush = Brush.verticalGradient(
-                                    listOf(Color(0xEE161622), Color(0xBB0A0A10))
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(12.dp))
                             .clickable { viewModel.sendPresetCommand(preset.command) }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
 
