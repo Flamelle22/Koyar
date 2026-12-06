@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -45,7 +44,6 @@ fun NeonButton(
     paddingValues: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
 
     val shape = RoundedCornerShape(14.dp)
 
@@ -59,7 +57,6 @@ fun NeonButton(
 
     val modernBg = when {
         !enabled -> Color(0x20121218)
-        isPressed || isFilled -> Color(0x60121218)
         else -> Color(0x40121218)
     }
 

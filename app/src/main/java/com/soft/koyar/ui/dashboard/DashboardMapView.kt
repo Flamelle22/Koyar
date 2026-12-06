@@ -48,8 +48,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -241,11 +244,11 @@ fun DashboardMapView(
             overlays.removeIf { it is CopyrightOverlay }
             controller.setZoom(18.0)
 
-            // Map Grayscale + Dull Blue Water (#1A2B3C), Pitch Black (#050508), White Roads (#FFFFFF), Buildings (#2A2A30)
+            // Pure grayscale & dark mode color matrix (no green/teal tint, pitch black land, white roads, dark gray buildings, dull blue water)
             val darkMapColorMatrix = floatArrayOf(
-                0.2f, 0.2f, 0.25f, 0f, 5.0f,
-                0.2f, 0.25f, 0.35f, 0f, 15.0f,
-                0.25f, 0.25f, 0.3f, 0f, 10.0f,
+                0.22f, 0.22f, 0.22f, 0f, 5.0f,
+                0.22f, 0.22f, 0.22f, 0f, 5.0f,
+                0.22f, 0.22f, 0.28f, 0f, 8.0f,
                 0f, 0f, 0f, 1f, 0f
             )
             overlayManager.tilesOverlay.setColorFilter(ColorMatrixColorFilter(darkMapColorMatrix))
@@ -387,10 +390,10 @@ fun DashboardMapView(
             val width = size.width
             val height = size.height
 
-            // 1. Pitch black background (#050508)
-            drawRect(color = Color(0xFF050508))
+            // 1. Absolute black background (#000000)
+            drawRect(color = Color(0xFF000000))
 
-            // 2. Dull dark slate blue water bodies (#1A2B3C)
+            // 2. Dull blue water bodies (#1A2B3C)
             drawRect(
                 color = Color(0xFF1A2B3C),
                 topLeft = Offset(width * 0.05f, height * 0.05f),
@@ -402,8 +405,8 @@ fun DashboardMapView(
                 size = androidx.compose.ui.geometry.Size(width * 0.4f, height * 0.3f)
             )
 
-            // 3. Faint dark gray buildings / blocks (#2A2A30)
-            val buildingColor = Color(0xFF2A2A30)
+            // 3. Dark gray buildings / blocks (#222228)
+            val buildingColor = Color(0xFF222228)
             drawRect(
                 color = buildingColor,
                 topLeft = Offset(width * 0.45f, height * 0.1f),
@@ -456,7 +459,21 @@ fun DashboardMapView(
                 strokeWidth = secondaryRoadWidth
             )
 
-            // 4. Position beacon indicator
+            // 5. Gray map labels (#888888)
+            drawIntoCanvas { canvas ->
+                val labelPaint = android.graphics.Paint().apply {
+                    color = android.graphics.Color.parseColor("#888888")
+                    textSize = 28f
+                    isAntiAlias = true
+                    typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+                }
+                canvas.nativeCanvas.drawText("KOYAR CENTRAL", width * 0.15f, height * 0.22f, labelPaint)
+                canvas.nativeCanvas.drawText("NORTHERN BLVD", width * 0.48f, height * 0.15f, labelPaint)
+                canvas.nativeCanvas.drawText("METRO SECTOR 4", width * 0.25f, height * 0.6f, labelPaint)
+                canvas.nativeCanvas.drawText("HARBOR WATERS", width * 0.6f, height * 0.85f, labelPaint)
+            }
+
+            // 6. Position beacon indicator
             val beaconRadius = 10.dp.toPx()
             drawCircle(
                 color = Color(0x3300E5FF),
@@ -497,6 +514,25 @@ fun DashboardMapView(
             factory = { mapView },
             modifier = Modifier.fillMaxSize()
         )
+
+        // Radial Gradient Vignette / Edge Fade Overlay (smooth gradient across entire map bounds without harsh artifacts)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val width = size.width
+            val height = size.height
+            val maxRadius = kotlin.math.hypot(width.toDouble(), height.toDouble()).toFloat() * 0.7f
+            val vignetteBrush = Brush.radialGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.Transparent,
+                    Color(0x44000000),
+                    Color(0xAA000000),
+                    Color(0xFF000000)
+                ),
+                center = Offset(width / 2f, height / 2f),
+                radius = maxRadius
+            )
+            drawRect(brush = vignetteBrush)
+        }
 
         // Sleek "Recentrer" button in dark smoked frosted glass style
         AnimatedVisibility(
