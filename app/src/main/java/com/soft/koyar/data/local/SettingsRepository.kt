@@ -66,15 +66,22 @@ class SettingsRepository(private val context: Context) {
             Preset(4, "Preset 4", "C:P4")
         )
 
-        // Default 3x7 Grid (21 Launchpad Buttons)
+        // Default 3x4 Grid (12 Launchpad Buttons)
         fun getDefaultLaunchpadButtons(): List<LaunchpadButton> {
-            return (1..21).map { index ->
-                LaunchpadButton(
-                    id = index,
-                    label = "PAD $index",
-                    command = "C:PAD:$index"
-                )
-            }
+            return listOf(
+                LaunchpadButton(id = 1, label = "Preset 1", command = "C:P1"),
+                LaunchpadButton(id = 2, label = "Preset 2", command = "C:P2"),
+                LaunchpadButton(id = 3, label = "Preset 3", command = "C:P3"),
+                LaunchpadButton(id = 4, label = "Preset 4", command = "C:P4"),
+                LaunchpadButton(id = 5, label = "Preset 5", command = "C:P5"),
+                LaunchpadButton(id = 6, label = "Preset 6", command = "C:P6"),
+                LaunchpadButton(id = 7, label = "Beat A", command = "A"),
+                LaunchpadButton(id = 8, label = "Beat a", command = "a"),
+                LaunchpadButton(id = 9, label = "Beat B", command = "B"),
+                LaunchpadButton(id = 10, label = "Beat b", command = "b"),
+                LaunchpadButton(id = 11, label = "Beat C", command = "C"),
+                LaunchpadButton(id = 12, label = "Beat c", command = "c")
+            )
         }
 
         // Custom Command Rebindings Keys

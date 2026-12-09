@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.soft.koyar.data.local.SettingsRepository
+import com.soft.koyar.data.media.SystemAudioVisualizer
 import com.soft.koyar.data.media.SystemMediaController
 import com.soft.koyar.data.model.BikeState
 import com.soft.koyar.data.model.BluetoothDeviceInfo
@@ -134,6 +135,11 @@ class MainViewModel(
     )
 
     val mediaState: StateFlow<MediaState> = systemMediaController.mediaState
+
+    // Music Reactivity Mode State (System Audio Session 0 Visualizer)
+    private val _isMusicReactivityActive = MutableStateFlow(false)
+    val isMusicReactivityActive: StateFlow<Boolean> = _isMusicReactivityActive.asStateFlow()
+    private var systemAudioVisualizer: SystemAudioVisualizer? = null
 
     // Emergency Monitoring State
     private val _emergencyCountdownActive = MutableStateFlow(false)
@@ -471,8 +477,33 @@ class MainViewModel(
         bikeRepository.clearLogs()
     }
 
+    fun toggleMusicReactivity(active: Boolean = !_isMusicReactivityActive.value) {
+        _isMusicReactivityActive.value = active
+        if (active) {
+            startMusicReactivity()
+        } else {
+            stopMusicReactivity()
+        }
+    }
+
+    private fun startMusicReactivity() {
+        if (systemAudioVisualizer == null) {
+            systemAudioVisualizer = SystemAudioVisualizer { frame ->
+                if (_isMusicReactivityActive.value) {
+                    sendAudioBeatFrame(frame)
+                }
+            }
+        }
+        systemAudioVisualizer?.start()
+    }
+
+    private fun stopMusicReactivity() {
+        systemAudioVisualizer?.stop()
+    }
+
     override fun onCleared() {
         super.onCleared()
         systemMediaController.unregisterSessionListener()
+        systemAudioVisualizer?.stop()
     }
 }

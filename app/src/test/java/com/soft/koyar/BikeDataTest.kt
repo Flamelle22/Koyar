@@ -61,13 +61,23 @@ class BikeDataTest {
     }
 
     @Test
-    fun launchpad_default21Buttons() {
+    fun launchpad_default12Buttons() {
         val buttons = SettingsRepository.getDefaultLaunchpadButtons()
-        assertEquals(21, buttons.size)
+        assertEquals(12, buttons.size)
+        // Pads 1..6: Presets
         assertEquals(1, buttons[0].id)
-        assertEquals("PAD 1", buttons[0].label)
-        assertEquals("C:PAD:1", buttons[0].command)
-        assertEquals(21, buttons[20].id)
+        assertEquals("Preset 1", buttons[0].label)
+        assertEquals("C:P1", buttons[0].command)
+        assertEquals(6, buttons[5].id)
+        assertEquals("Preset 6", buttons[5].label)
+        assertEquals("C:P6", buttons[5].command)
+        // Pads 7..12: Manual Beats / Custom Commands
+        assertEquals(7, buttons[6].id)
+        assertEquals("Beat A", buttons[6].label)
+        assertEquals("A", buttons[6].command)
+        assertEquals(12, buttons[11].id)
+        assertEquals("Beat c", buttons[11].label)
+        assertEquals("c", buttons[11].command)
     }
 
     @Test

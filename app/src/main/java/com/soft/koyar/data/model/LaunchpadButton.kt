@@ -3,7 +3,7 @@ package com.soft.koyar.data.model
 import kotlinx.serialization.Serializable
 
 /**
- * Represents a single button in the Studio 3x7 Launchpad grid.
+ * Represents a single button in the Studio Launchpad grid (12 pads).
  */
 @Serializable
 data class LaunchpadButton(
