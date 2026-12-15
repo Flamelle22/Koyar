@@ -61,23 +61,30 @@ class BikeDataTest {
     }
 
     @Test
-    fun launchpad_default12Buttons() {
+    fun launchpad_default15Buttons() {
         val buttons = SettingsRepository.getDefaultLaunchpadButtons()
-        assertEquals(12, buttons.size)
-        // Pads 1..6: Presets
+        assertEquals(15, buttons.size)
+        // Pads 1..6: Presets (C:P1 to C:P6)
         assertEquals(1, buttons[0].id)
         assertEquals("Preset 1", buttons[0].label)
         assertEquals("C:P1", buttons[0].command)
         assertEquals(6, buttons[5].id)
         assertEquals("Preset 6", buttons[5].label)
         assertEquals("C:P6", buttons[5].command)
-        // Pads 7..12: Manual Beats / Custom Commands
+        // Pads 7..9: Music Modes (M:1 to M:3)
         assertEquals(7, buttons[6].id)
-        assertEquals("Beat A", buttons[6].label)
-        assertEquals("A", buttons[6].command)
-        assertEquals(12, buttons[11].id)
-        assertEquals("Beat c", buttons[11].label)
-        assertEquals("c", buttons[11].command)
+        assertEquals("Music Mode 1", buttons[6].label)
+        assertEquals("M:1", buttons[6].command)
+        assertEquals(9, buttons[8].id)
+        assertEquals("Music Mode 3", buttons[8].label)
+        assertEquals("M:3", buttons[8].command)
+        // Pads 10..15: Manual Commands (M:A\n, M:B\n, M:C\n, 1, 2, 3...)
+        assertEquals(10, buttons[9].id)
+        assertEquals("Beat A", buttons[9].label)
+        assertEquals("M:A\n", buttons[9].command)
+        assertEquals(15, buttons[14].id)
+        assertEquals("Cmd 3", buttons[14].label)
+        assertEquals("3", buttons[14].command)
     }
 
     @Test

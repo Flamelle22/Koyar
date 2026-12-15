@@ -178,7 +178,10 @@ private fun DrawScope.drawSpeedometerArc(
     )
 
     // Active White Speed Arc
-    val speedFraction = (currentSpeed / maxSpeed).coerceIn(0f, 1f)
+    val safeSpeed = if (currentSpeed.isNaN() || currentSpeed.isInfinite()) 0f else currentSpeed.coerceAtLeast(0f)
+    val safeMaxSpeed = kotlin.math.max(if (maxSpeed.isNaN() || maxSpeed.isInfinite()) 0.01f else maxSpeed, 0.01f)
+    val rawFraction = safeSpeed / safeMaxSpeed
+    val speedFraction = (if (rawFraction.isNaN() || rawFraction.isInfinite()) 0f else rawFraction).coerceIn(0f, 1f)
     val activeSweep = sweepAngle * speedFraction
 
     if (activeSweep > 0.5f) {
@@ -203,7 +206,10 @@ private fun DrawScope.drawNeedleAndHub(
 ) {
     val startAngle = 140f
     val sweepAngle = 260f
-    val speedFraction = (currentSpeed / maxSpeed).coerceIn(0f, 1f)
+    val safeSpeed = if (currentSpeed.isNaN() || currentSpeed.isInfinite()) 0f else currentSpeed.coerceAtLeast(0f)
+    val safeMaxSpeed = kotlin.math.max(if (maxSpeed.isNaN() || maxSpeed.isInfinite()) 0.01f else maxSpeed, 0.01f)
+    val rawFraction = safeSpeed / safeMaxSpeed
+    val speedFraction = (if (rawFraction.isNaN() || rawFraction.isInfinite()) 0f else rawFraction).coerceIn(0f, 1f)
     val needleAngle = startAngle + speedFraction * sweepAngle
     val needleRad = Math.toRadians(needleAngle.toDouble())
 

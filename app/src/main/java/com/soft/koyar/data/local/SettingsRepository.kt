@@ -66,7 +66,7 @@ class SettingsRepository(private val context: Context) {
             Preset(4, "Preset 4", "C:P4")
         )
 
-        // Default 3x4 Grid (12 Launchpad Buttons)
+        // Default 3x5 Grid (15 Launchpad Buttons)
         fun getDefaultLaunchpadButtons(): List<LaunchpadButton> {
             return listOf(
                 LaunchpadButton(id = 1, label = "Preset 1", command = "C:P1"),
@@ -75,12 +75,15 @@ class SettingsRepository(private val context: Context) {
                 LaunchpadButton(id = 4, label = "Preset 4", command = "C:P4"),
                 LaunchpadButton(id = 5, label = "Preset 5", command = "C:P5"),
                 LaunchpadButton(id = 6, label = "Preset 6", command = "C:P6"),
-                LaunchpadButton(id = 7, label = "Beat A", command = "A"),
-                LaunchpadButton(id = 8, label = "Beat a", command = "a"),
-                LaunchpadButton(id = 9, label = "Beat B", command = "B"),
-                LaunchpadButton(id = 10, label = "Beat b", command = "b"),
-                LaunchpadButton(id = 11, label = "Beat C", command = "C"),
-                LaunchpadButton(id = 12, label = "Beat c", command = "c")
+                LaunchpadButton(id = 7, label = "Music Mode 1", command = "M:1"),
+                LaunchpadButton(id = 8, label = "Music Mode 2", command = "M:2"),
+                LaunchpadButton(id = 9, label = "Music Mode 3", command = "M:3"),
+                LaunchpadButton(id = 10, label = "Beat A", command = "M:A\n"),
+                LaunchpadButton(id = 11, label = "Beat B", command = "M:B\n"),
+                LaunchpadButton(id = 12, label = "Beat C", command = "M:C\n"),
+                LaunchpadButton(id = 13, label = "Cmd 1", command = "1"),
+                LaunchpadButton(id = 14, label = "Cmd 2", command = "2"),
+                LaunchpadButton(id = 15, label = "Cmd 3", command = "3")
             )
         }
 

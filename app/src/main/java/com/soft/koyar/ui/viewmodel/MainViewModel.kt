@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.soft.koyar.data.local.SettingsRepository
+import com.soft.koyar.data.media.AudioLevels
+import com.soft.koyar.data.media.AudioThresholds
 import com.soft.koyar.data.media.SystemAudioVisualizer
 import com.soft.koyar.data.media.SystemMediaController
 import com.soft.koyar.data.model.BikeState
@@ -140,6 +142,12 @@ class MainViewModel(
     private val _isMusicReactivityActive = MutableStateFlow(false)
     val isMusicReactivityActive: StateFlow<Boolean> = _isMusicReactivityActive.asStateFlow()
     private var systemAudioVisualizer: SystemAudioVisualizer? = null
+
+    private val _audioLevels = MutableStateFlow(AudioLevels())
+    val audioLevels: StateFlow<AudioLevels> = _audioLevels.asStateFlow()
+
+    private val _audioThresholds = MutableStateFlow(AudioThresholds())
+    val audioThresholds: StateFlow<AudioThresholds> = _audioThresholds.asStateFlow()
 
     // Emergency Monitoring State
     private val _emergencyCountdownActive = MutableStateFlow(false)
@@ -286,8 +294,9 @@ class MainViewModel(
     }
 
     fun setImpactSensitivity(sensitivity: Float) {
+        val safeSens = kotlin.math.max(if (sensitivity.isNaN() || sensitivity.isInfinite()) 0.01f else sensitivity, 0.01f)
         viewModelScope.launch {
-            bikeRepository.saveImpactSensitivity(sensitivity)
+            bikeRepository.saveImpactSensitivity(safeSens)
         }
     }
 
@@ -477,6 +486,35 @@ class MainViewModel(
         bikeRepository.clearLogs()
     }
 
+    fun updateAudioThresholds(thresholds: AudioThresholds) {
+        val safe = thresholds.sanitized()
+        _audioThresholds.value = safe
+        systemAudioVisualizer?.updateThresholds(safe)
+    }
+
+    fun setBassThresholds(low: Float, high: Float) {
+        val safeLow = kotlin.math.max(if (low.isNaN() || low.isInfinite()) 0.01f else low, 0.01f).coerceIn(0.01f, 1.0f)
+        val safeHigh = kotlin.math.max(if (high.isNaN() || high.isInfinite()) 0.01f else high, 0.01f).coerceIn(0.01f, 1.0f)
+        updateAudioThresholds(audioThresholds.value.copy(bassLow = safeLow, bassHigh = safeHigh))
+    }
+
+    fun setMidThresholds(low: Float, high: Float) {
+        val safeLow = kotlin.math.max(if (low.isNaN() || low.isInfinite()) 0.01f else low, 0.01f).coerceIn(0.01f, 1.0f)
+        val safeHigh = kotlin.math.max(if (high.isNaN() || high.isInfinite()) 0.01f else high, 0.01f).coerceIn(0.01f, 1.0f)
+        updateAudioThresholds(audioThresholds.value.copy(midLow = safeLow, midHigh = safeHigh))
+    }
+
+    fun setTrebleThresholds(low: Float, high: Float) {
+        val safeLow = kotlin.math.max(if (low.isNaN() || low.isInfinite()) 0.01f else low, 0.01f).coerceIn(0.01f, 1.0f)
+        val safeHigh = kotlin.math.max(if (high.isNaN() || high.isInfinite()) 0.01f else high, 0.01f).coerceIn(0.01f, 1.0f)
+        updateAudioThresholds(audioThresholds.value.copy(trebleLow = safeLow, trebleHigh = safeHigh))
+    }
+
+    fun setSensitivity(sensitivity: Float) {
+        val safeSens = kotlin.math.max(if (sensitivity.isNaN() || sensitivity.isInfinite()) 0.01f else sensitivity, 0.01f)
+        updateAudioThresholds(audioThresholds.value.copy(sensitivity = safeSens))
+    }
+
     fun toggleMusicReactivity(active: Boolean = !_isMusicReactivityActive.value) {
         _isMusicReactivityActive.value = active
         if (active) {
@@ -488,10 +526,19 @@ class MainViewModel(
 
     private fun startMusicReactivity() {
         if (systemAudioVisualizer == null) {
-            systemAudioVisualizer = SystemAudioVisualizer { frame ->
-                if (_isMusicReactivityActive.value) {
-                    sendAudioBeatFrame(frame)
+            systemAudioVisualizer = SystemAudioVisualizer(
+                context = getApplication(),
+                isMediaPlayingProvider = { mediaState.value.isPlaying },
+                onAudioLevels = { levels ->
+                    _audioLevels.value = levels.sanitized()
+                },
+                onBeatFrame = { frame ->
+                    if (_isMusicReactivityActive.value) {
+                        sendAudioBeatFrame(frame)
+                    }
                 }
+            ).apply {
+                updateThresholds(_audioThresholds.value)
             }
         }
         systemAudioVisualizer?.start()
@@ -499,6 +546,8 @@ class MainViewModel(
 
     private fun stopMusicReactivity() {
         systemAudioVisualizer?.stop()
+        systemAudioVisualizer = null
+        _audioLevels.value = AudioLevels()
     }
 
     override fun onCleared() {
