@@ -14,21 +14,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Dark Smoked Frosted Glass Button with RoundedCornerShape(14.dp), 1px translucent white border,
- * clean white text/icons, and subtle gradient fill.
+ * Premium Dark Smoked Glass Button with RoundedCornerShape(16.dp), 1px translucent white border,
+ * clean white text/icons, and dark smoked surface.
  */
 @Composable
 fun NeonButton(
@@ -40,24 +39,23 @@ fun NeonButton(
     icon: ImageVector? = null,
     isFilled: Boolean = false,
     enabled: Boolean = true,
-    cutCornerSize: Dp = 0.dp,
+    shape: Shape = RoundedCornerShape(16.dp),
     paddingValues: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-
-    val shape = RoundedCornerShape(14.dp)
-
-    val actualBorderColor = borderColor ?: Color(0x66FFFFFF)
+    val actualBorderColor = borderColor ?: Color(0x38FFFFFF)
 
     val contentColor = when {
         !enabled -> Color(0x66FFFFFF)
         textColor != null -> textColor
+        isFilled -> Color(0xFF00E5FF)
         else -> Color(0xFFFFFFFF)
     }
 
     val modernBg = when {
-        !enabled -> Color(0x20121218)
-        else -> Color(0x40121218)
+        !enabled -> Color(0x2014141A)
+        isFilled -> Color(0xEE0D2830)
+        else -> Color(0xEE14141A)
     }
 
     Box(
@@ -83,17 +81,21 @@ fun NeonButton(
                     tint = contentColor,
                     modifier = Modifier.padding(end = 4.dp)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                if (text.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
             }
 
-            Text(
-                text = text,
-                color = contentColor,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp
-            )
+            if (text.isNotEmpty()) {
+                Text(
+                    text = text,
+                    color = contentColor,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                )
+            }
         }
     }
 }

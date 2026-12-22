@@ -11,6 +11,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,11 +29,7 @@ import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,7 +58,7 @@ import com.soft.koyar.ui.viewmodel.MainViewModel
 
 /**
  * Main Navigation host managing transitions between Home, Studio, Personnalisation, Dev, and Dashboard screens.
- * Features 3-tab Bottom Navigation Bar ("Home", "Studio", "Personnalisation") in Dark Smoked Frosted Glass style.
+ * Features Floating Dark Smoked Glass Bottom Navigation Bar with Active Accent Pill under selected tab.
  */
 @Composable
 fun AppNavigation(
@@ -98,7 +95,7 @@ fun AppNavigation(
                             enter = fadeIn() + slideInHorizontally { it },
                             exit = fadeOut() + slideOutHorizontally { it }
                         ) {
-                            ThreeTabBottomNavBar(
+                            FloatingBottomNavBar(
                                 currentScreen = currentScreen,
                                 onSelectTab = { targetScreen ->
                                     if (currentScreen != targetScreen) {
@@ -185,28 +182,31 @@ fun AppNavigation(
 }
 
 /**
- * Bottom Navigation Bar with ONLY 3 tabs: "Home", "Studio", "Personnalisation" in Dark Smoked Frosted Glass style.
+ * Floating Dark Smoked Glass Bottom Navigation Bar with Active Accent Pill under selected tab.
  */
 @Composable
-private fun ThreeTabBottomNavBar(
+private fun FloatingBottomNavBar(
     currentScreen: Screen,
-    onSelectTab: (Screen) -> Unit
+    onSelectTab: (Screen) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val dividerColor = Color(0x66FFFFFF)
-    val navBg = Color(0xEE0E0E14)
+    val themeColors = LocalKoyarColors.current
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(
-            thickness = 1.dp,
-            color = dividerColor
-        )
-        NavigationBar(
-            containerColor = navBg,
-            contentColor = Color.White,
-            tonalElevation = 0.dp,
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val shape = RoundedCornerShape(28.dp)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
+                .background(Color(0xEE14141A), shape)
+                .border(1.dp, Color(0x38FFFFFF), shape)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             val items = listOf(
                 NavTabItem(Screen.Home, "Home", Icons.AutoMirrored.Rounded.DirectionsBike),
@@ -216,49 +216,52 @@ private fun ThreeTabBottomNavBar(
 
             items.forEach { tab ->
                 val isSelected = currentScreen == tab.screen || (tab.screen == Screen.Personalization && currentScreen == Screen.Dev)
-                val itemShape = RoundedCornerShape(14.dp)
-                val selectedBg = Color(0xEE2A2A3C)
-                val selectedBorder = Color(0x99FFFFFF)
 
-                NavigationBarItem(
-                    selected = isSelected,
-                    onClick = { onSelectTab(tab.screen) },
-                    icon = {
-                        Box(
-                            modifier = if (isSelected) {
-                                Modifier
-                                    .background(selectedBg, itemShape)
-                                    .border(1.dp, selectedBorder, itemShape)
-                                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                            } else Modifier,
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label,
-                                    tint = if (isSelected) Color.White else Color(0x99FFFFFF)
-                                )
-                                if (isSelected) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = tab.label,
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                Column(
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelectTab(tab.screen) }
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.label,
+                            tint = if (isSelected) themeColors.primary else Color(0x99FFFFFF),
+                            modifier = Modifier.size(22.dp)
+                        )
+                        if (isSelected) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = tab.label,
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
-                    },
-                    label = null,
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = Color.Transparent,
-                        selectedIconColor = Color.White,
-                        unselectedIconColor = Color(0x99FFFFFF)
-                    )
-                )
+                    }
+
+                    // Active Accent Pill under selected tab
+                    if (isSelected) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(22.dp)
+                                .height(3.dp)
+                                .background(themeColors.primary, RoundedCornerShape(2.dp))
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.height(7.dp))
+                    }
+                }
             }
         }
     }
@@ -284,8 +287,8 @@ private fun EmergencyCountdownAlertOverlay(
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.9f)
-                .background(Color(0xFFD32F2F), RoundedCornerShape(16.dp))
-                .border(2.dp, Color.White, RoundedCornerShape(16.dp))
+                .background(Color(0xEE14141A), RoundedCornerShape(16.dp))
+                .border(1.dp, Color(0xFFFF5252), RoundedCornerShape(16.dp))
                 .padding(20.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -296,7 +299,7 @@ private fun EmergencyCountdownAlertOverlay(
                 Icon(
                     imageVector = Icons.Rounded.Warning,
                     contentDescription = "Warning",
-                    tint = Color.White,
+                    tint = Color(0xFFFF5252),
                     modifier = Modifier.size(48.dp)
                 )
 
@@ -304,7 +307,7 @@ private fun EmergencyCountdownAlertOverlay(
                     text = "URGENCE DÉTECTÉE !",
                     color = Color.White,
                     fontSize = 20.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.Bold
                 )
 
@@ -312,8 +315,8 @@ private fun EmergencyCountdownAlertOverlay(
                     text = "Appel automatique du $phoneNumber dans $secondsRemaining s...",
                     color = Color.White,
                     fontSize = 14.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Medium
                 )
 
                 Text(
@@ -328,8 +331,8 @@ private fun EmergencyCountdownAlertOverlay(
                     text = "ANNULER L'APPEL D'URGENCE",
                     onClick = onCancel,
                     isFilled = true,
-                    borderColor = Color.White,
-                    textColor = Color.Black,
+                    borderColor = Color(0xFFFF5252),
+                    textColor = Color.White,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)

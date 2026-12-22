@@ -42,5 +42,19 @@ class SettingsValidationTest {
         val normalized2 = BluetoothManager.normalizeMacAddress(input2)
         assertEquals("00:11:22:33:44:55", normalized2)
     }
+
+    @Test
+    fun defaultPresets_configuredWithCustomLabelsAndCommands() {
+        val presets = com.soft.koyar.data.local.SettingsRepository.DEFAULT_PRESETS
+        assertEquals(4, presets.size)
+        assertEquals("NÉON", presets[0].name)
+        assertEquals("C:P1", presets[0].command)
+        assertEquals("NIGHT", presets[1].name)
+        assertEquals("C:P2", presets[1].command)
+        assertEquals("ECO", presets[2].name)
+        assertEquals("C:P3", presets[2].command)
+        assertEquals("FLASH", presets[4 - 1].name)
+        assertEquals("C:P4", presets[3].command)
+    }
 }
 

@@ -10,11 +10,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Dark Smoked Frosted Glass Container / Card with 1px translucent white border and 16.dp rounded corners.
+ * Premium Dark Smoked Glass Container / Card with 1px fine translucent white border and 16.dp rounded corners
+ * (Mini Countryman / BMW Automotive UI aesthetics).
  */
 @Composable
 fun NeonCard(
@@ -22,12 +24,12 @@ fun NeonCard(
     borderColor: Color? = null,
     backgroundColor: Color? = null,
     borderWidth: Dp = 1.dp,
-    contentPadding: Dp = 12.dp,
+    shape: Shape = RoundedCornerShape(16.dp),
+    contentPadding: Dp = 14.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    val actualBorderColor = borderColor ?: Color(0x66FFFFFF)
-    val actualBgColor = backgroundColor ?: Color(0x40121218)
+    val actualBorderColor = borderColor ?: Color(0x38FFFFFF)
+    val actualBgColor = backgroundColor ?: Color(0xEE14141A)
 
     Box(
         modifier = modifier

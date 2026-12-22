@@ -60,10 +60,10 @@ class SettingsRepository(private val context: Context) {
         val KEY_PRESET_4_CMD = stringPreferencesKey("preset_4_cmd")
 
         val DEFAULT_PRESETS = listOf(
-            Preset(1, "Preset 1", "C:P1"),
-            Preset(2, "Preset 2", "C:P2"),
-            Preset(3, "Preset 3", "C:P3"),
-            Preset(4, "Preset 4", "C:P4")
+            Preset(1, "NÉON", "C:P1"),
+            Preset(2, "NIGHT", "C:P2"),
+            Preset(3, "ECO", "C:P3"),
+            Preset(4, "FLASH", "C:P4")
         )
 
         // Default 3x5 Grid (15 Launchpad Buttons)

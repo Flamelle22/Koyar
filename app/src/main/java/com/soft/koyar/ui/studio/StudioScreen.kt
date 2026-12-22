@@ -72,7 +72,7 @@ import com.soft.koyar.ui.theme.LocalKoyarColors
 import com.soft.koyar.ui.viewmodel.MainViewModel
 
 /**
- * Studio Screen (Portrait) in Dark Smoked Frosted Glass style.
+ * Studio Screen (Portrait) in Dark Smoked Glass style.
  * Features 15 Pads total (6 Presets, 3 Music Modes, 6 Manual Commands) and
  * internal software system audio capture Music Reactivity Mode with 3 Audio Frequency Level Bars
  * (Bass, Mid, Treble) and dual rising-edge threshold sliders per bar.
@@ -160,9 +160,9 @@ fun StudioScreen(
                     text = "STUDIO LAUNCHPAD (15 PADS)",
                     color = themeColors.textPrimary,
                     fontSize = 18.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
+                    letterSpacing = 0.5.sp
                 )
             }
 
@@ -194,7 +194,7 @@ fun StudioScreen(
                             text = "MODE RÉACTIVITÉ MUSICALE",
                             color = themeColors.textPrimary,
                             fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = FontFamily.SansSerif,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -202,7 +202,7 @@ fun StudioScreen(
                         text = "Capture audio système - Master Hybrid DSP (Spectral Flux, HFC & EMA Envelope)",
                         color = themeColors.textSecondary,
                         fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.SansSerif
                     )
                 }
 
@@ -242,12 +242,12 @@ fun StudioScreen(
                         text = "BARRES DE SIGNAL DSP POST-TRAITÉ (ONSET FLUX & HFC)",
                         color = themeColors.textPrimary,
                         fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
+                        letterSpacing = 0.5.sp
                     )
 
-                    // Sensibilité Globale (Safety Guardrail: 0 crash prevention)
+                    // Sensibilité Globale
                     val safeSens = kotlin.math.max(
                         if (audioThresholds.sensitivity.isNaN() || audioThresholds.sensitivity.isInfinite()) 0.01f else audioThresholds.sensitivity,
                         0.01f
@@ -280,7 +280,7 @@ fun StudioScreen(
                         )
                     }
 
-                    // Bar 1: BASS (Flux Onset / Kicks)
+                    // Bar 1: BASS
                     FrequencyBarWithThresholds(
                         title = "BASS (Flux Onset / Kicks)",
                         commandLow = "M:a",
@@ -294,7 +294,7 @@ fun StudioScreen(
                         }
                     )
 
-                    // Bar 2: MID (Flux & HFC Transient)
+                    // Bar 2: MID
                     FrequencyBarWithThresholds(
                         title = "MID (Flux & HFC Transient)",
                         commandLow = "M:b",
@@ -308,7 +308,7 @@ fun StudioScreen(
                         }
                     )
 
-                    // Bar 3: TREBLE (HFC Weighting & Plucks)
+                    // Bar 3: TREBLE
                     FrequencyBarWithThresholds(
                         title = "TREBLE (HFC Weighting & Plucks)",
                         commandLow = "M:c",
@@ -341,7 +341,7 @@ fun StudioScreen(
                         text = "MODE ÉDITION: Configurer les 15 Pads",
                         color = themeColors.textPrimary,
                         fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold
                     )
 
@@ -390,10 +390,10 @@ fun StudioScreen(
                             ),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color(0xCC0E0E14),
-                                unfocusedContainerColor = Color(0xCC0E0E14),
+                                focusedContainerColor = Color(0xEE14141A),
+                                unfocusedContainerColor = Color(0xEE14141A),
                                 focusedBorderColor = Color(0x99FFFFFF),
-                                unfocusedBorderColor = Color(0x66FFFFFF),
+                                unfocusedBorderColor = Color(0x38FFFFFF),
                                 focusedTextColor = Color.White,
                                 unfocusedTextColor = Color.White
                             ),
@@ -416,10 +416,10 @@ fun StudioScreen(
                             ),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color(0xCC0E0E14),
-                                unfocusedContainerColor = Color(0xCC0E0E14),
+                                focusedContainerColor = Color(0xEE14141A),
+                                unfocusedContainerColor = Color(0xEE14141A),
                                 focusedBorderColor = Color(0x99FFFFFF),
-                                unfocusedBorderColor = Color(0x66FFFFFF),
+                                unfocusedBorderColor = Color(0x38FFFFFF),
                                 focusedTextColor = Color.White,
                                 unfocusedTextColor = Color.White
                             ),
@@ -442,21 +442,19 @@ fun StudioScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     itemsIndexed(displayButtons) { index, btn ->
-                        val padShape = RoundedCornerShape(12.dp)
+                        val padShape = RoundedCornerShape(14.dp)
                         val isPreset = index < 6
                         val isMusicMode = index in 6..8
                         val padBorder = when {
-                            isPreset -> Color(0x6600FF66)      // Green for Pads 1..6 (Presets C:P1 to C:P6)
-                            isMusicMode -> Color(0x6600E5FF)   // Cyan for Pads 7..9 (Music Modes M:1 to M:3)
-                            else -> Color(0x66FF9900)          // Orange for Pads 10..15 (Manual Commands A, B, C, 1, 2, 3...)
+                            isPreset -> Color(0x6600FF66)      // Green for Pads 1..6
+                            isMusicMode -> Color(0x6600E5FF)   // Cyan for Pads 7..9
+                            else -> Color(0x66FF9900)          // Orange for Pads 10..15
                         }
 
                         val padModifier = Modifier
                             .height(48.dp)
                             .background(
-                                brush = Brush.verticalGradient(
-                                    listOf(Color(0xEE161622), Color(0xBB0A0A10))
-                                ),
+                                color = Color(0xEE14141A),
                                 shape = padShape
                             )
                             .border(1.dp, padBorder, padShape)
@@ -491,9 +489,9 @@ fun StudioScreen(
             text = "BIKE LIGHTING SLIDERS",
             color = themeColors.textPrimary,
             fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp
+            letterSpacing = 0.5.sp
         )
 
         val currentHex = remember(colorHue) { hueToHex(colorHue) }
@@ -509,7 +507,7 @@ fun StudioScreen(
                         text = "FULL BIKE COLOR",
                         color = themeColors.textPrimary,
                         fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold
                     )
 
@@ -550,7 +548,7 @@ fun StudioScreen(
                         text = "FULL BIKE BRIGHTNESS",
                         color = themeColors.textPrimary,
                         fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold
                     )
 
@@ -599,8 +597,8 @@ private fun FrequencyBarWithThresholds(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0x660E0E14), shape = RoundedCornerShape(10.dp))
-            .border(1.dp, Color(0x33FFFFFF), shape = RoundedCornerShape(10.dp))
+            .background(Color(0xEE14141A), shape = RoundedCornerShape(14.dp))
+            .border(1.dp, Color(0x38FFFFFF), shape = RoundedCornerShape(14.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -613,7 +611,7 @@ private fun FrequencyBarWithThresholds(
                 text = title,
                 color = Color.White,
                 fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Bold
             )
             Text(
@@ -630,8 +628,8 @@ private fun FrequencyBarWithThresholds(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(18.dp)
-                .background(Color(0xFF161622), shape = RoundedCornerShape(6.dp))
-                .border(1.dp, Color(0x44FFFFFF), shape = RoundedCornerShape(6.dp))
+                .background(Color(0xFF08080C), shape = RoundedCornerShape(6.dp))
+                .border(1.dp, Color(0x38FFFFFF), shape = RoundedCornerShape(6.dp))
         ) {
             val barWidth = maxWidth
             val fillWidth = (barWidth * safeLevel).let { if (it < 0.dp) 0.dp else it }
@@ -672,7 +670,7 @@ private fun FrequencyBarWithThresholds(
 
         // Dual Sliders for Lower and Upper Thresholds
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // Lower Threshold Slider (Seuil Faible -> a / b / c)
+            // Lower Threshold Slider
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -699,7 +697,7 @@ private fun FrequencyBarWithThresholds(
                 modifier = Modifier.height(24.dp)
             )
 
-            // Upper Threshold Slider (Seuil Élevé -> A / B / C)
+            // Upper Threshold Slider
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween

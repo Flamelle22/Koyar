@@ -4,13 +4,10 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,45 +18,56 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.BluetoothConnected
 import androidx.compose.material.icons.rounded.BluetoothDisabled
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.soft.koyar.R
 import com.soft.koyar.data.model.ConnectionState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import com.soft.koyar.ui.components.IsometricBikePreview
 import com.soft.koyar.ui.components.NeonButton
+import com.soft.koyar.ui.components.NeonCard
 import com.soft.koyar.ui.theme.LocalKoyarColors
 import com.soft.koyar.ui.viewmodel.MainViewModel
-import kotlinx.coroutines.delay
 
 /**
- * Home Screen (Portrait) in Dark Smoked Frosted Glass style.
+ * Refactored Home Screen in Dark Automotive Style (Mini Countryman / BMW Automotive App UI aesthetics).
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: MainViewModel,
@@ -78,20 +86,8 @@ fun HomeScreen(
 
     val connectionState by viewModel.connectionState.collectAsState()
     val bikeState by viewModel.bikeState.collectAsState()
-    val presets by viewModel.presets.collectAsState()
 
-    val isConnected = connectionState is ConnectionState.Connected
     val isRefreshing = connectionState is ConnectionState.Connecting
-
-    var showSeparateLockButtons by remember { mutableStateOf(false) }
-    var isScreensaverPreview by remember { mutableStateOf(false) }
-
-    LaunchedEffect(showSeparateLockButtons) {
-        if (showSeparateLockButtons) {
-            delay(2000L)
-            showSeparateLockButtons = false
-        }
-    }
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -100,248 +96,385 @@ fun HomeScreen(
             .fillMaxSize()
             .background(themeColors.background)
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.Top,
-                horizontalAlignment = Alignment.CenterHorizontally
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // 1. Top Header
+            // Top-left: BLE connection icon
+            // Top-center: Text "My fantastic bike"
+            // Top-right: NO ICON
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                HeaderIconsOnly(
-                    connectionState = connectionState,
-                    isLocked = bikeState.isLocked,
-                    onBleIconClick = { viewModel.connect() },
-                    onLockIconClick = { viewModel.sendToggleLock() }
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(260.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    DarkMatterCanvas(
-                        isConnected = isConnected || isScreensaverPreview,
-                        modifier = Modifier.fillMaxSize()
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.9f)
-                            .combinedClickable(
-                                onClick = { onNavigateToDashboard() },
-                                onLongClick = { isScreensaverPreview = !isScreensaverPreview }
-                            )
-                    ) {
-                        IsometricBikePreview(
-                            bikeState = if (isScreensaverPreview) {
-                                bikeState.copy(speed = 25f, isLightsOn = true, isBrakeOn = false)
-                            } else {
-                                bikeState
-                            }
-                        )
-                    }
-
-                    if (isScreensaverPreview) {
-                        Text(
-                            text = "SCREENSAVER ROUTE PREVIEW MODE",
-                            color = themeColors.primary,
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 4.dp)
-                        )
-                    }
+                val bleIcon = when (connectionState) {
+                    is ConnectionState.Connected -> Icons.Rounded.BluetoothConnected
+                    is ConnectionState.Connecting -> Icons.AutoMirrored.Rounded.BluetoothSearching
+                    else -> Icons.Rounded.BluetoothDisabled
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                val bleTint = when (connectionState) {
+                    is ConnectionState.Connected -> themeColors.primary
+                    is ConnectionState.Connecting -> Color(0xCCFFFFFF)
+                    else -> Color(0x66FFFFFF)
+                }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth(0.6f)
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                IconButton(
+                    onClick = { viewModel.connect() },
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    AnimatedVisibility(
-                        visible = showSeparateLockButtons,
-                        enter = fadeIn(),
-                        exit = fadeOut()
+                    Icon(
+                        imageVector = bleIcon,
+                        contentDescription = "BLE Connection",
+                        tint = bleTint,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Text(
+                    text = "My fantastic bike",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp
+                )
+
+                // Top-right: NO ICON
+                Spacer(modifier = Modifier.size(48.dp))
+            }
+
+            // 2. Hero Vehicle & Background Circle
+            HeroVehicleView()
+
+            // 3. Card Grid Layout (2x2 + 4 Quick Action Row + 2x2)
+
+            // Row 1 (Status Cards)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Card 1 (Statut): Lock state (Verrouillé / Déverrouillé) with lock & checkmark icons
+                NeonCard(
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            NeonButton(
-                                text = "LOCK",
-                                icon = Icons.Rounded.Lock,
-                                onClick = {
-                                    viewModel.sendLock()
-                                    showSeparateLockButtons = false
-                                },
-                                isFilled = bikeState.isLocked,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                            )
-
-                            NeonButton(
-                                text = "UNLOCK",
-                                icon = Icons.Rounded.LockOpen,
-                                onClick = {
-                                    viewModel.sendUnlock()
-                                    showSeparateLockButtons = false
-                                },
-                                isFilled = !bikeState.isLocked,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(
-                        visible = !showSeparateLockButtons,
-                        enter = fadeIn(),
-                        exit = fadeOut()
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .combinedClickable(
-                                    onClick = { viewModel.sendToggleLock() },
-                                    onLongClick = { showSeparateLockButtons = true }
-                                )
-                        ) {
-                            NeonButton(
-                                text = if (bikeState.isLocked) "VERROUILLÉ [MAINZ 2s]" else "DÉVERROUILLÉ [MAINZ 2s]",
-                                icon = if (bikeState.isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                                onClick = { viewModel.sendToggleLock() },
-                                isFilled = bikeState.isLocked,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "RSSI: ${if (isConnected) "${bikeState.rssi} dBm" else "DISCONNECTED"}  •  DIST: %.1f KM".format(bikeState.distance),
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                themeColors.background.copy(alpha = 0.7f),
-                                themeColors.background
-                            )
-                        )
-                    )
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val displayPresets = if (presets.size == 4) presets else com.soft.koyar.data.local.SettingsRepository.DEFAULT_PRESETS
-
-                    displayPresets.forEach { preset ->
-                        val presetModifier = Modifier
-                            .clickable { viewModel.sendPresetCommand(preset.command) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-
-                        Box(
-                            modifier = presetModifier
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = preset.name.ifBlank { "Preset ${preset.id}" },
-                                color = Color.White,
+                                text = "Statut",
+                                color = Color(0x99FFFFFF),
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Icon(
+                                imageVector = if (bikeState.isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                contentDescription = null,
+                                tint = if (bikeState.isLocked) Color(0xFFFF5252) else themeColors.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = if (bikeState.isLocked) Color(0xFFFF5252) else Color(0xFF00FF66),
+                                modifier = Modifier.size(16.dp)
+                            )
+
+                            Text(
+                                text = if (bikeState.isLocked) "Verrouillé" else "Déverrouillé",
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                // Card 2 (Distance): Displays distance traveled (%.1f km.format(bikeState.distance))
+                NeonCard(
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Distance",
+                                color = Color(0x99FFFFFF),
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Icon(
+                                imageVector = Icons.Rounded.Route,
+                                contentDescription = null,
+                                tint = themeColors.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Text(
+                            text = "%.1f km".format(bikeState.distance),
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // Row 2 (4 Quick Action Buttons)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Button 1 (LOCK): Lock icon, sends S:LOCK
+                NeonButton(
+                    text = "LOCK",
+                    icon = Icons.Rounded.Lock,
+                    onClick = { viewModel.sendLock() },
+                    isFilled = bikeState.isLocked,
+                    modifier = Modifier.weight(1f)
+                )
+
+                // Button 2 (UNLOCK): Unlock icon, sends S:UNLOCK
+                NeonButton(
+                    text = "UNLOCK",
+                    icon = Icons.Rounded.LockOpen,
+                    onClick = { viewModel.sendUnlock() },
+                    isFilled = !bikeState.isLocked,
+                    modifier = Modifier.weight(1f)
+                )
+
+                // Button 3 (HORN): Horn icon, sends "C:H"
+                NeonButton(
+                    text = "HORN",
+                    icon = Icons.Rounded.Campaign,
+                    onClick = { viewModel.sendCustomCommand("C:H") },
+                    modifier = Modifier.weight(1f)
+                )
+
+                // Button 4 (LIGHTS): Headlight icon, toggles Code (L:LOW) / Off (L:OFF)
+                NeonButton(
+                    text = "LIGHTS",
+                    icon = Icons.Rounded.LightMode,
+                    onClick = {
+                        if (bikeState.isLightsOn) {
+                            viewModel.sendCustomCommand("L:OFF")
+                        } else {
+                            viewModel.sendCustomCommand("L:LOW")
+                        }
+                    },
+                    isFilled = bikeState.isLightsOn,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Row 3 (Feature Cards)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Card 3 (Vitesse): Replaces Climatisation. Displays current speed (%.1f km/h.format(bikeState.speed))
+                NeonCard(
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Vitesse",
+                                color = Color(0x99FFFFFF),
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Icon(
+                                imageVector = Icons.Rounded.Speed,
+                                contentDescription = null,
+                                tint = themeColors.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Text(
+                            text = "%.1f km/h".format(bikeState.speed),
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Card 4 (Commandes): Replaces Commandes ("Accès au Dashboard"). Clicking this card navigates to Dashboard screen
+                NeonCard(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onNavigateToDashboard() }
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Commandes",
+                                color = Color(0x99FFFFFF),
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Icon(
+                                imageVector = Icons.Rounded.Dashboard,
+                                contentDescription = null,
+                                tint = themeColors.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Accès au Dashboard",
+                                color = themeColors.primary,
+                                fontSize = 13.sp,
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.SemiBold
+                            )
+
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                tint = themeColors.primary,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
 
+/**
+ * Hero vehicle composable rendering a large dark teal/cyan accent circle in background (#004D40 / #0D3834 dark teal gradient)
+ * with the real Rockrider PNG bike image resting naturally over a dark ground curve with a realistic drop shadow beneath it.
+ * Note: Clicking the bike does NOT open the Dashboard.
+ */
 @Composable
-private fun HeaderIconsOnly(
-    connectionState: ConnectionState,
-    isLocked: Boolean,
-    onBleIconClick: () -> Unit,
-    onLockIconClick: () -> Unit
+private fun HeroVehicleView(
+    modifier: Modifier = Modifier
 ) {
-    val themeColors = LocalKoyarColors.current
-
-    val bleIcon = when (connectionState) {
-        is ConnectionState.Connected -> Icons.Rounded.BluetoothConnected
-        is ConnectionState.Connecting -> Icons.AutoMirrored.Rounded.BluetoothSearching
-        else -> Icons.Rounded.BluetoothDisabled
-    }
-
-    val bleTint = when (connectionState) {
-        is ConnectionState.Connected -> themeColors.primary
-        is ConnectionState.Connecting -> themeColors.textSecondary
-        else -> themeColors.textSecondary.copy(alpha = 0.5f)
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(240.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .clickable { onBleIconClick() }
-                .padding(8.dp)
-        ) {
-            Icon(
-                imageVector = bleIcon,
-                contentDescription = "BLE Connection",
-                tint = bleTint,
-                modifier = Modifier.size(26.dp)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val centerX = size.width / 2f
+            val centerY = size.height / 2f - 10f
+
+            // 1. Large dark teal/cyan accent circle in background (#004D40 / #0D3834 dark teal gradient)
+            val circleRadius = size.width * 0.38f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF004D40),
+                        Color(0xFF0D3834),
+                        Color(0x0008080C)
+                    ),
+                    center = Offset(centerX, centerY),
+                    radius = circleRadius
+                ),
+                radius = circleRadius,
+                center = Offset(centerX, centerY)
+            )
+
+            // 2. Realistic ground curve beneath the bike
+            val groundY = centerY + size.height * 0.22f
+            val groundPath = Path().apply {
+                moveTo(centerX - size.width * 0.45f, groundY)
+                quadraticTo(
+                    centerX, groundY + 25f,
+                    centerX + size.width * 0.45f, groundY
+                )
+            }
+            drawPath(
+                path = groundPath,
+                color = Color(0x44000000),
+                style = Stroke(width = 6f)
+            )
+
+            // 3. Realistic drop shadow beneath wheels
+            val shadowWidth = size.width * 0.70f
+            val shadowHeight = 24f
+            drawOval(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xBB000000),
+                        Color(0x44000000),
+                        Color.Transparent
+                    ),
+                    center = Offset(centerX, groundY + 10f),
+                    radius = shadowWidth / 2f
+                ),
+                topLeft = Offset(centerX - shadowWidth / 2f, groundY - shadowHeight / 2f + 10f),
+                size = Size(shadowWidth, shadowHeight)
             )
         }
 
-        Box(
+        // 4. Real Rockrider PNG bike image
+        Image(
+            painter = painterResource(id = R.drawable.rockridersbgnew),
+            contentDescription = "Rockrider Bike",
+            contentScale = ContentScale.Fit,
             modifier = Modifier
-                .clickable { onLockIconClick() }
-                .padding(8.dp)
-        ) {
-            Icon(
-                imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                contentDescription = "Lock Status",
-                tint = themeColors.primary,
-                modifier = Modifier.size(26.dp)
-            )
-        }
+                .fillMaxWidth(0.88f)
+                .height(190.dp)
+        )
     }
 }
 

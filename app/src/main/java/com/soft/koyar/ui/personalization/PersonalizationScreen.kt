@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.soft.koyar.data.model.Preset
 import com.soft.koyar.ui.components.NeonButton
 import com.soft.koyar.ui.components.NeonCard
 import com.soft.koyar.ui.theme.DarkGray
@@ -86,6 +87,7 @@ fun PersonalizationScreen(
     val impactSensitivityState by viewModel.impactSensitivity.collectAsState()
 
     val commandMappings by viewModel.commandMappings.collectAsState()
+    val presetsState by viewModel.presets.collectAsState()
 
     var inputC1 by remember { mutableStateOf("") }
     var inputC2 by remember { mutableStateOf("") }
@@ -95,14 +97,18 @@ fun PersonalizationScreen(
     var impactSensitivityVal by remember { mutableFloatStateOf(50f) }
 
     var editableMappings by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var editablePresets by remember { mutableStateOf<List<Preset>>(emptyList()) }
 
-    LaunchedEffect(contact1State, contact2State, contact3State, autoCallTimerState, impactSensitivityState, commandMappings) {
+    LaunchedEffect(contact1State, contact2State, contact3State, autoCallTimerState, impactSensitivityState, commandMappings, presetsState) {
         if (inputC1.isEmpty()) inputC1 = contact1State
         if (inputC2.isEmpty()) inputC2 = contact2State
         if (inputC3.isEmpty()) inputC3 = contact3State
         selectedTimerSec = autoCallTimerState
         impactSensitivityVal = impactSensitivityState
         editableMappings = commandMappings
+        if (editablePresets.isEmpty() || editablePresets.size != presetsState.size) {
+            editablePresets = presetsState
+        }
     }
 
     Column(
@@ -141,6 +147,122 @@ fun PersonalizationScreen(
                 onClick = onNavigateToDev,
                 isFilled = false
             )
+        }
+
+        // SECTION: HOME PRESETS CONFIGURATION (4 BUTTONS)
+        NeonCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            tint = themeColors.primary,
+                            modifier = Modifier.padding(end = 6.dp)
+                        )
+                        Text(
+                            text = "HOME PRESETS (4 BUTTONS)",
+                            color = themeColors.textPrimary,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    NeonButton(
+                        text = "SAVE PRESETS",
+                        icon = Icons.Rounded.Save,
+                        onClick = {
+                            viewModel.savePresets(editablePresets)
+                            keyboardController?.hide()
+                        },
+                        isFilled = true
+                    )
+                }
+
+                val fieldShape = RoundedCornerShape(14.dp)
+
+                editablePresets.forEachIndexed { index, preset ->
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "PRESET ${index + 1}",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = preset.name,
+                                onValueChange = { newLabel ->
+                                    editablePresets = editablePresets.toMutableList().apply {
+                                        this[index] = preset.copy(name = newLabel)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                label = { Text("Label (e.g. NÉON)", fontSize = 9.sp) },
+                                textStyle = TextStyle(
+                                    color = Color.White,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp
+                                ),
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color(0xCC0E0E14),
+                                    unfocusedContainerColor = Color(0xCC0E0E14),
+                                    focusedBorderColor = Color(0x99FFFFFF),
+                                    unfocusedBorderColor = Color(0x66FFFFFF),
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White
+                                ),
+                                shape = fieldShape
+                            )
+
+                            OutlinedTextField(
+                                value = preset.command,
+                                onValueChange = { newCmd ->
+                                    editablePresets = editablePresets.toMutableList().apply {
+                                        this[index] = preset.copy(command = newCmd)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                label = { Text("Command (e.g. C:P1)", fontSize = 9.sp) },
+                                textStyle = TextStyle(
+                                    color = Color.White,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp
+                                ),
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color(0xCC0E0E14),
+                                    unfocusedContainerColor = Color(0xCC0E0E14),
+                                    focusedBorderColor = Color(0x99FFFFFF),
+                                    unfocusedBorderColor = Color(0x66FFFFFF),
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White
+                                ),
+                                shape = fieldShape
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // SECTION 2: EMERGENCY NUMBERS CONFIGURATION (3 Contacts)
