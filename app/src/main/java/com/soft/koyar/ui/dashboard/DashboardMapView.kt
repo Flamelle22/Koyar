@@ -48,9 +48,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
@@ -244,12 +246,16 @@ fun DashboardMapView(
             overlays.removeIf { it is CopyrightOverlay }
             controller.setZoom(18.0)
 
-            // Pure grayscale & dark mode color matrix (no green/teal tint, pitch black land, white roads, dark gray buildings, dull blue water)
+            // Dark mode ColorMatrix filter:
+            // - Background / Land: Pitch black (#000000)
+            // - Roads: Pure bright white (#FFFFFF)
+            // - Buildings: Distinct crisp white / light gray outlines & fills (#CCCCCC / #FFFFFF with soft alpha)
+            // - Grayscale Palette: All non-road/non-building elements crushed into pure dark grayscale
             val darkMapColorMatrix = floatArrayOf(
-                0.22f, 0.22f, 0.22f, 0f, 5.0f,
-                0.22f, 0.22f, 0.22f, 0f, 5.0f,
-                0.22f, 0.22f, 0.28f, 0f, 8.0f,
-                0f, 0f, 0f, 1f, 0f
+                -0.54f, -1.06f, -0.20f, 0f, 380f,
+                -0.54f, -1.06f, -0.20f, 0f, 380f,
+                -0.54f, -1.06f, -0.20f, 0f, 380f,
+                0f,     0f,     0f,     1f, 0f
             )
             overlayManager.tilesOverlay.setColorFilter(ColorMatrixColorFilter(darkMapColorMatrix))
 
@@ -386,129 +392,7 @@ fun DashboardMapView(
 
     Box(modifier = modifier.fillMaxSize()) {
         // Fallback Vector Canvas Overlay
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val width = size.width
-            val height = size.height
-
-            // 1. Absolute black background (#000000)
-            drawRect(color = Color(0xFF000000))
-
-            // 2. Dull blue water bodies (#1A2B3C)
-            drawRect(
-                color = Color(0xFF1A2B3C),
-                topLeft = Offset(width * 0.05f, height * 0.05f),
-                size = androidx.compose.ui.geometry.Size(width * 0.35f, height * 0.25f)
-            )
-            drawRect(
-                color = Color(0xFF1A2B3C),
-                topLeft = Offset(width * 0.55f, height * 0.65f),
-                size = androidx.compose.ui.geometry.Size(width * 0.4f, height * 0.3f)
-            )
-
-            // 3. Dark gray buildings / blocks (#222228)
-            val buildingColor = Color(0xFF222228)
-            drawRect(
-                color = buildingColor,
-                topLeft = Offset(width * 0.45f, height * 0.1f),
-                size = androidx.compose.ui.geometry.Size(width * 0.18f, height * 0.22f)
-            )
-            drawRect(
-                color = buildingColor,
-                topLeft = Offset(width * 0.12f, height * 0.45f),
-                size = androidx.compose.ui.geometry.Size(width * 0.22f, height * 0.15f)
-            )
-            drawRect(
-                color = buildingColor,
-                topLeft = Offset(width * 0.62f, height * 0.32f),
-                size = androidx.compose.ui.geometry.Size(width * 0.22f, height * 0.22f)
-            )
-
-            // 4. White roads (#FFFFFF) and secondary grid
-            val mainRoadWidth = 4.dp.toPx()
-            val secondaryRoadWidth = 2.dp.toPx()
-            val roadColor = Color(0xFFFFFFFF)
-            val secondaryRoadColor = Color(0x66FFFFFF)
-
-            val beaconX = width / 2f
-            val beaconY = height * 2f / 3f
-
-            // Arterial routes
-            drawLine(
-                color = roadColor,
-                start = Offset(0f, beaconY + 120.dp.toPx()),
-                end = Offset(width, beaconY - 80.dp.toPx()),
-                strokeWidth = mainRoadWidth
-            )
-            drawLine(
-                color = roadColor,
-                start = Offset(beaconX - 100.dp.toPx(), height),
-                end = Offset(beaconX + 80.dp.toPx(), 0f),
-                strokeWidth = mainRoadWidth
-            )
-            // Cross roads
-            drawLine(
-                color = secondaryRoadColor,
-                start = Offset(0f, beaconY),
-                end = Offset(width, beaconY),
-                strokeWidth = secondaryRoadWidth
-            )
-            drawLine(
-                color = secondaryRoadColor,
-                start = Offset(beaconX, 0f),
-                end = Offset(beaconX, height),
-                strokeWidth = secondaryRoadWidth
-            )
-
-            // 5. Gray map labels (#888888)
-            drawIntoCanvas { canvas ->
-                val labelPaint = android.graphics.Paint().apply {
-                    color = android.graphics.Color.parseColor("#888888")
-                    textSize = 28f
-                    isAntiAlias = true
-                    typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-                }
-                canvas.nativeCanvas.drawText("KOYAR CENTRAL", width * 0.15f, height * 0.22f, labelPaint)
-                canvas.nativeCanvas.drawText("NORTHERN BLVD", width * 0.48f, height * 0.15f, labelPaint)
-                canvas.nativeCanvas.drawText("METRO SECTOR 4", width * 0.25f, height * 0.6f, labelPaint)
-                canvas.nativeCanvas.drawText("HARBOR WATERS", width * 0.6f, height * 0.85f, labelPaint)
-            }
-
-            // 6. Position beacon indicator
-            val beaconRadius = 10.dp.toPx()
-            drawCircle(
-                color = Color(0x3300E5FF),
-                radius = beaconRadius * 2.2f,
-                center = Offset(beaconX, beaconY)
-            )
-            drawCircle(
-                color = Color(0x6600E5FF),
-                radius = beaconRadius * 1.4f,
-                center = Offset(beaconX, beaconY)
-            )
-            drawCircle(
-                color = Color(0xFFFFFFFF),
-                radius = beaconRadius,
-                center = Offset(beaconX, beaconY)
-            )
-            drawCircle(
-                color = Color(0xFF00E5FF),
-                radius = beaconRadius * 0.6f,
-                center = Offset(beaconX, beaconY)
-            )
-
-            // Heading direction arrow (points straight UP in heading-up cockpit mode)
-            val arrowLength = 16.dp.toPx()
-            val rad = Math.toRadians(-90.0)
-            val tipX = beaconX + arrowLength * kotlin.math.cos(rad).toFloat()
-            val tipY = beaconY + arrowLength * kotlin.math.sin(rad).toFloat()
-            drawLine(
-                color = Color(0xFF00E5FF),
-                start = Offset(beaconX, beaconY),
-                end = Offset(tipX, tipY),
-                strokeWidth = 3.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-        }
+        FallbackVectorMap(modifier = Modifier.fillMaxSize())
 
         AndroidView(
             factory = { mapView },
@@ -591,5 +475,150 @@ fun DashboardMapView(
                 }
             }
         }
+    }
+}
+
+/**
+ * Fallback Vector Canvas (`FallbackVectorMap`):
+ * Renders a crisp fallback vector map matching the dark mode palette:
+ * - Pitch black background (#000000)
+ * - Pure bright white roads (#FFFFFF)
+ * - Dark gray building footprints (#222228) with white outlines (#CCCCCC)
+ * - Crushed dark desaturated grayscale non-road/non-building elements (#101014)
+ */
+@Composable
+fun FallbackVectorMap(
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val width = size.width
+        val height = size.height
+
+        // 1. Pitch black background (#000000)
+        drawRect(color = Color(0xFF000000))
+
+        // 2. Crushed dark grayscale non-road/non-building elements (water / parks) (#101014)
+        drawRect(
+            color = Color(0xFF101014),
+            topLeft = Offset(width * 0.05f, height * 0.05f),
+            size = Size(width * 0.35f, height * 0.25f)
+        )
+        drawRect(
+            color = Color(0xFF101014),
+            topLeft = Offset(width * 0.55f, height * 0.65f),
+            size = Size(width * 0.4f, height * 0.3f)
+        )
+
+        // 3. Dark gray building footprints (#222228) with white outlines (#CCCCCC)
+        val buildingFill = Color(0xFF222228)
+        val buildingOutline = Color(0xFFCCCCCC)
+        val outlineStrokeWidth = 1.5.dp.toPx()
+
+        val buildings = listOf(
+            Pair(Offset(width * 0.45f, height * 0.1f), Size(width * 0.18f, height * 0.22f)),
+            Pair(Offset(width * 0.12f, height * 0.45f), Size(width * 0.22f, height * 0.15f)),
+            Pair(Offset(width * 0.62f, height * 0.32f), Size(width * 0.22f, height * 0.22f))
+        )
+
+        for ((topLeft, rectSize) in buildings) {
+            // Dark gray footprint fill
+            drawRect(
+                color = buildingFill,
+                topLeft = topLeft,
+                size = rectSize
+            )
+            // White outline (#CCCCCC)
+            drawRect(
+                color = buildingOutline,
+                topLeft = topLeft,
+                size = rectSize,
+                style = Stroke(width = outlineStrokeWidth)
+            )
+        }
+
+        // 4. Pure bright white roads (#FFFFFF)
+        val roadColor = Color(0xFFFFFFFF)
+        val mainRoadWidth = 4.dp.toPx()
+        val secondaryRoadWidth = 2.dp.toPx()
+
+        val beaconX = width / 2f
+        val beaconY = height * 2f / 3f
+
+        // Main arterial white routes
+        drawLine(
+            color = roadColor,
+            start = Offset(0f, beaconY + 120.dp.toPx()),
+            end = Offset(width, beaconY - 80.dp.toPx()),
+            strokeWidth = mainRoadWidth
+        )
+        drawLine(
+            color = roadColor,
+            start = Offset(beaconX - 100.dp.toPx(), height),
+            end = Offset(beaconX + 80.dp.toPx(), 0f),
+            strokeWidth = mainRoadWidth
+        )
+        // Secondary bright white cross roads
+        drawLine(
+            color = roadColor,
+            start = Offset(0f, beaconY),
+            end = Offset(width, beaconY),
+            strokeWidth = secondaryRoadWidth
+        )
+        drawLine(
+            color = roadColor,
+            start = Offset(beaconX, 0f),
+            end = Offset(beaconX, height),
+            strokeWidth = secondaryRoadWidth
+        )
+
+        // 5. Grayscale map labels (#888888)
+        drawIntoCanvas { canvas ->
+            val labelPaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.parseColor("#888888")
+                textSize = 28f
+                isAntiAlias = true
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            }
+            canvas.nativeCanvas.drawText("KOYAR CENTRAL", width * 0.15f, height * 0.22f, labelPaint)
+            canvas.nativeCanvas.drawText("NORTHERN BLVD", width * 0.48f, height * 0.15f, labelPaint)
+            canvas.nativeCanvas.drawText("METRO SECTOR 4", width * 0.25f, height * 0.6f, labelPaint)
+            canvas.nativeCanvas.drawText("HARBOR WATERS", width * 0.6f, height * 0.85f, labelPaint)
+        }
+
+        // 6. Position beacon indicator
+        val beaconRadius = 10.dp.toPx()
+        drawCircle(
+            color = Color(0x3300E5FF),
+            radius = beaconRadius * 2.2f,
+            center = Offset(beaconX, beaconY)
+        )
+        drawCircle(
+            color = Color(0x6600E5FF),
+            radius = beaconRadius * 1.4f,
+            center = Offset(beaconX, beaconY)
+        )
+        drawCircle(
+            color = Color(0xFFFFFFFF),
+            radius = beaconRadius,
+            center = Offset(beaconX, beaconY)
+        )
+        drawCircle(
+            color = Color(0xFF00E5FF),
+            radius = beaconRadius * 0.6f,
+            center = Offset(beaconX, beaconY)
+        )
+
+        // Heading direction arrow (points straight UP in heading-up cockpit mode)
+        val arrowLength = 16.dp.toPx()
+        val rad = Math.toRadians(-90.0)
+        val tipX = beaconX + arrowLength * kotlin.math.cos(rad).toFloat()
+        val tipY = beaconY + arrowLength * kotlin.math.sin(rad).toFloat()
+        drawLine(
+            color = Color(0xFF00E5FF),
+            start = Offset(beaconX, beaconY),
+            end = Offset(tipX, tipY),
+            strokeWidth = 3.dp.toPx(),
+            cap = StrokeCap.Round
+        )
     }
 }
